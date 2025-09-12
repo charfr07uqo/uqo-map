@@ -1,0 +1,56 @@
+.path-panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    max-width: 500px;
+    margin-top: 0.5rem;
+    padding: 1rem;
+    background-color: #f8fafc;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    animation: slideIn 0.3s ease-out;
+    z-index: 5;
+}
+
+.path-panel p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-color);
+}
+
+.path-panel-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.path-panel .path-button {
+    padding: 0.6rem 1.2rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    background-color: var(--primary-color);
+    color: var(--white-color);
+    transition: background-color 0.2s;
+}
+
+.path-panel .path-button:hover {
+    background-color: var(--primary-hover-color);
+}
+
+.path-panel .path-button.secondary {
+    background-color: transparent;
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+}
+
+.path-panel .path-button.secondary:hover {
+    background-color: #eaf5fc;
+}

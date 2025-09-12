@@ -1,0 +1,98 @@
+.debug-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    height: 100%;
+}
+
+.debug-panel h3 {
+    margin-bottom: 0;
+    font-size: 1.2rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 0.75rem;
+}
+
+.debug-info {
+    word-break: break-all;
+    font-size: 0.8rem;
+    background-color: #e9ecef;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+}
+
+.debug-technique {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 1rem;
+    background-color: var(--white-color);
+}
+
+.debug-technique h4 {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.debug-technique img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid #ddd;
+    background-color: #f9f9f9;
+    /* Show alt text better if image fails */
+    display: block;
+    line-height: 1.5;
+    text-align: center;
+    padding: 0.5rem;
+    color: var(--error-color);
+}
+
+.debug-bg-image {
+    width: 100%;
+    height: 200px;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    border: 1px solid #ddd;
+    background-color: #f9f9f9;
+    position: relative;
+    color: #aaa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.debug-bg-image::after {
+    content: "Si l'image n'apparaît pas en fond, le chemin est invalide.";
+    padding: 1rem;
+    font-size: 0.9rem;
+}
+
+
+.debug-svg {
+    border: 1px solid #ccc;
+    background-color: #f9f9f9;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.debug-technique .error-message {
+    padding: 1rem;
+    background-color: #fff5f5;
+    border: 1px solid var(--error-color);
+    border-radius: 4px;
+    color: var(--error-color);
+    text-align: center;
+    min-height: 0; /* Override global style */
+}

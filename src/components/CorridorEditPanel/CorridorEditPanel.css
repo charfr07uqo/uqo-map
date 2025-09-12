@@ -1,0 +1,10 @@
+/* 
+  Note: This component re-uses styles from EditPanel.css for consistency.
+  The classes used are: .edit-panel, .edit-panel-form, .form-group, .panel-actions, .delete-button, .action-button
+*/
+
+.readonly-input {
+  background-color: #e9ecef;
+  cursor: text;
+  color: #495057;
+}

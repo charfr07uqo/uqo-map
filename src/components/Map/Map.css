@@ -1,0 +1,449 @@
+.map-container {
+  width: 100%;
+  position: relative; /* For positioning zoom controls */
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-svg {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: transparent;
+  position: relative;
+}
+
+.map-svg.pannable {
+  cursor: grab;
+}
+.map-svg.panning, .map-svg.rotating {
+  cursor: grabbing;
+}
+.map-svg.draw-mode, .map-svg.set-start-point-mode {
+  cursor: crosshair;
+}
+
+.map-svg.drop-target {
+  outline: 2px dashed var(--primary-color);
+  outline-offset: -2px;
+  box-shadow: 0 0 0 4px var(--primary-color);
+}
+
+.map-controls {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  z-index: 10;
+}
+
+.control-panel {
+  background-color: var(--white-color);
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+  display: flex;
+  overflow: hidden; /* To make children have rounded corners */
+}
+
+.control-panel .map-control-button {
+    border-radius: 0;
+    width: 38px;
+    height: 38px;
+    box-shadow: none;
+    border: none;
+    background-color: var(--white-color);
+    color: var(--text-color);
+    font-size: 1.5rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    line-height: 1;
+    padding: 0;
+}
+
+.control-panel .map-control-button:not(:last-child) {
+    border-right: 1px solid var(--border-color);
+}
+
+.control-panel .map-control-button:hover {
+  background-color: #f8f9fa;
+}
+
+.control-panel .map-control-button:active {
+  background-color: #e9ecef;
+}
+
+.display-controls {
+    flex-direction: column;
+    padding: 0.75rem;
+    gap: 0.75rem;
+}
+
+.slider-group {
+    display: grid;
+    grid-template-columns: 45px 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.slider-group label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-color);
+}
+
+.slider-group .map-control-button {
+    width: 28px;
+    height: 28px;
+    font-size: 0.9rem;
+    color: #7f8c8d;
+    border-right: none !important;
+}
+
+.slider-group .map-control-button:hover {
+    color: var(--text-color);
+    background-color: #f0f0f0;
+}
+
+.opacity-value {
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    width: 35px;
+    color: var(--text-color);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  background: #ddd;
+  border-radius: 5px;
+  outline: none;
+  opacity: 0.7;
+  transition: opacity .2s;
+  cursor: pointer;
+}
+
+input[type="range"]:hover {
+  opacity: 1;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: var(--primary-color);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: var(--primary-color);
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+}
+
+input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input[type="range"]:disabled::-webkit-slider-thumb {
+  background: #BDBDBD;
+}
+input[type="range"]:disabled::-moz-range-thumb {
+  background: #BDBDBD;
+}
+
+.room-group {
+  transition: opacity 0.3s ease-in-out;
+}
+
+.room-group.dimmed {
+  opacity: 0.4;
+}
+
+.room-group.editable .room-shape {
+    cursor: move;
+}
+
+.room-shape {
+  stroke: #555;
+  stroke-width: 1.5px;
+  transition: transform 0.3s ease, stroke 0.3s ease, stroke-width 0.2s, filter 0.3s ease;
+  transform-origin: center center;
+  transform-box: fill-box;
+}
+
+.door-opening {
+    stroke: var(--background-color);
+    stroke-width: 4px;
+    stroke-linecap: butt;
+}
+
+.door-swing-arc {
+    fill: none;
+    stroke: #555;
+    stroke-width: 1px;
+}
+
+.room-label-group {
+  pointer-events: none;
+  user-select: none;
+  fill: var(--text-color);
+}
+
+.room-label-code {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.room-label-name {
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.room-icon {
+  font-family: 'Font Awesome 6 Free';
+  font-weight: 900; /* For Solid style */
+  font-size: 18px;
+  fill: #34495e;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Corridor styles */
+.corridor-line {
+    stroke: #34495e;
+    stroke-width: 2px;
+    pointer-events: none; /* The hitbox will handle pointer events */
+    transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.3s ease;
+}
+
+.corridor-hitbox {
+    stroke: transparent;
+    stroke-width: 12px;
+}
+
+.corridor-group.editable .corridor-hitbox {
+    cursor: pointer;
+}
+
+.corridor-anchor {
+    fill: #3498db;
+    stroke: #ffffff;
+    stroke-width: 1.5px;
+    transition: fill 0.2s ease, r 0.2s ease, filter 0.3s ease;
+    cursor: pointer;
+}
+
+.corridor-group.highlighted .corridor-line {
+    stroke: var(--highlight-color);
+    stroke-width: 3px;
+}
+
+.corridor-group.highlighted .corridor-anchor {
+    fill: var(--highlight-color);
+}
+
+.corridor-group.selected .corridor-line {
+    stroke: var(--selected-stroke-color);
+    stroke-width: 3px;
+}
+
+.corridor-group.selected .corridor-anchor {
+    fill: var(--selected-stroke-color);
+}
+
+.corridor-group.editable .corridor-anchor:not(.selected) {
+    cursor: grab;
+}
+
+.corridor-anchor.selected {
+    fill: var(--highlight-color);
+    stroke: var(--selected-stroke-color);
+    r: 6px;
+}
+
+.corridor-anchor.snapped {
+    fill: var(--highlight-color);
+    r: 7px;
+    stroke: var(--primary-color);
+    stroke-width: 2px;
+    transition: r 0.1s ease-in-out, fill 0.1s ease-in-out;
+}
+
+/* Exterior Door Styles */
+.exterior-door-group.editable {
+    cursor: move;
+}
+
+.exterior-door-circle {
+    fill: var(--primary-color);
+    stroke: var(--white-color);
+    stroke-width: 2px;
+    transition: fill 0.2s ease, r 0.2s ease, filter 0.3s ease;
+}
+
+.exterior-door-label {
+    fill: var(--white-color);
+    font-size: 12px;
+    font-weight: bold;
+    pointer-events: none;
+    user-select: none;
+}
+
+.exterior-door-group.selected .exterior-door-circle {
+    fill: var(--selected-stroke-color);
+}
+
+.exterior-door-group.snapped .exterior-door-circle {
+    fill: var(--highlight-color);
+    stroke: var(--primary-color);
+}
+
+.exterior-door-group.highlighted .exterior-door-circle {
+    fill: var(--highlight-color);
+    stroke: #34495e;
+    stroke-width: 2px;
+}
+
+.preview-corridor-line {
+    stroke: var(--primary-color);
+    stroke-width: 2px;
+    stroke-dasharray: 6 3;
+    pointer-events: none;
+}
+
+.snap-highlight {
+    fill: none;
+    stroke: var(--highlight-color);
+    stroke-width: 3px;
+    pointer-events: none;
+    animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+    0% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.2); opacity: 0.7; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+/* Pathfinding styles */
+.start-point-marker {
+    cursor: grab;
+    filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.3));
+}
+
+.start-point-marker:active {
+    cursor: grabbing;
+}
+
+.path-line {
+    fill: none;
+    stroke: var(--primary-color);
+    stroke-width: 5px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 10 10;
+    animation: path-ant-trail 1s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes path-ant-trail {
+    from {
+        stroke-dashoffset: 20;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+
+/* Sector Colors */
+.secteur-secteurA { fill: var(--uqo-sector-a); }
+.secteur-secteurB { fill: var(--uqo-sector-b); }
+.secteur-secteurC { fill: var(--uqo-sector-c); }
+.secteur-secteurD { fill: var(--uqo-sector-d); }
+.secteur-secteurE { fill: var(--uqo-sector-e); }
+.secteur-secteurF { fill: var(--uqo-sector-f); }
+
+/* Vertical Connector Styles */
+.vc-type-stair { fill: #bdc3c7; }
+.vc-type-elevator { fill: #95a5a6; }
+
+
+.room-shape.highlighted {
+  stroke: var(--highlight-color);
+  stroke-width: 2px;
+}
+
+.room-shape.selected {
+  stroke: var(--selected-stroke-color);
+  stroke-width: 3px;
+  stroke-dasharray: 6 3;
+  transform: scale(1.02);
+}
+
+.resize-handle {
+    fill: var(--white-color);
+    stroke: var(--selected-stroke-color);
+    stroke-width: 2px;
+}
+
+.rotation-handle-group {
+    cursor: grab;
+}
+
+.rotation-handle-line {
+    stroke: var(--selected-stroke-color);
+    stroke-width: 1px;
+    stroke-dasharray: 3 2;
+}
+
+.rotation-handle {
+    fill: var(--white-color);
+    stroke: var(--selected-stroke-color);
+    stroke-width: 1.5px;
+}
+
+.rotation-handle-icon {
+    font-size: 12px;
+    fill: var(--selected-stroke-color);
+    pointer-events: none;
+    user-select: none;
+}
+
+/* --- Normalized Interaction Styles --- */
+@keyframes shimmer {
+  0% {
+    filter: drop-shadow(0 0 3px var(--highlight-color));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px var(--highlight-color));
+  }
+  100% {
+    filter: drop-shadow(0 0 3px var(--highlight-color));
+  }
+}
+
+.room-group.editable:hover .room-shape,
+.corridor-group.editable:hover .corridor-line,
+.corridor-group.editable .corridor-anchor:hover,
+.exterior-door-group.editable:hover .exterior-door-circle {
+    animation: shimmer 1.5s ease-in-out infinite;
+}
