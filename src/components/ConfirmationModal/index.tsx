@@ -1,5 +1,30 @@
+/**
+ * Composant de modale de confirmation - Gestion des actions de confirmation utilisateur
+ *
+ * Fonctionnalités métier :
+ * - Affichage d'une modale de confirmation avec titre et message personnalisés
+ * - Gestion des actions de confirmation et d'annulation
+ * - Interface accessible avec navigation clavier et fermeture par clic extérieur
+ * - Support des textes personnalisés pour les boutons
+ *
+ * Objectif : Fournir une interface standardisée pour les confirmations
+ * d'actions importantes, améliorant l'expérience utilisateur et
+ * réduisant les erreurs d'action involontaire.
+ *
+ * @created 2025-01-15
+ * @author Équipe Développement
+ */
+
 import React from 'react';
-import './ConfirmationModal.css';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
+import { Button } from '../ui/button';
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -20,26 +45,23 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   confirmText = 'Confirmer',
   cancelText = 'Annuler',
 }) => {
-  if (!isOpen) {
-    return null;
-  }
-
   return (
-    <div className="modal-backdrop" onClick={onCancel} role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-header">
-          <h3 className="modal-title" id="modal-title">{title}</h3>
-          <button className="modal-close-button" onClick={onCancel} aria-label="Fermer la modale">&times;</button>
-        </header>
-        <div className="modal-body">
-          <p>{message}</p>
-        </div>
-        <footer className="modal-footer">
-          <button className="modal-button cancel" onClick={onCancel}>{cancelText}</button>
-          <button className="modal-button confirm" onClick={onConfirm}>{confirmText}</button>
-        </footer>
-      </div>
-    </div>
+    <Dialog open={isOpen} onOpenChange={onCancel}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{message}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            {cancelText}
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            {confirmText}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 

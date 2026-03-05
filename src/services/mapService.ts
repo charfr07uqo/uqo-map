@@ -104,7 +104,7 @@ export const moveExteriorDoor = (corridors: Corridor[], doors: ExteriorDoor[], m
     
     const updatedCorridors = corridors.map(c => {
       // Using a small tolerance for floating point comparison
-      const isClose = (p1: Point, p2: Point) => Math.abs(p1.x - p2.x) < 0.01 && Math.abs(p1.y - p2.y) < 0.01;
+      const isClose = (p1: Point, p2: Point) => Math.abs(p1.x - p2.x) < 0.1 && Math.abs(p1.y - p2.y) < 0.1;
 
       const p1Matches = isClose(c.p1, oldPosition);
       const p2Matches = isClose(c.p2, oldPosition);
@@ -145,7 +145,7 @@ export const moveVerticalConnector = (
     const newCenter = { x: oldCenter.x + dx, y: oldCenter.y + dy };
 
     const updatedCorridors = corridors.map(c => {
-        const isClose = (p1: Point, p2: Point) => Math.abs(p1.x - p2.x) < 0.01 && Math.abs(p1.y - p2.y) < 0.01;
+        const isClose = (p1: Point, p2: Point) => Math.abs(p1.x - p2.x) < 0.1 && Math.abs(p1.y - p2.y) < 0.1;
         const p1Matches = isClose(c.p1, oldCenter);
         const p2Matches = isClose(c.p2, oldCenter);
         if (p1Matches || p2Matches) {

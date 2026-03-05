@@ -54,7 +54,7 @@ interface UseMapInteractionProps {
   currentFloorId: FloorId;
 }
 
-const SNAP_RADIUS = 15;
+const SNAP_RADIUS = 20;
 
 const fitViewBoxToContent = (
     contentBox: { x: number; y: number; width: number; height: number; },
@@ -106,11 +106,11 @@ const fitViewBoxToContent = (
 export const useMapInteraction = ({ svgRef, isEditMode, activeTool, selectedRoomIds, corridors, exteriorDoors, verticalConnectors, onRoomUpdate, onVerticalConnectorUpdate, onVerticalConnectorMove, onCorridorsUpdate, onExteriorDoorMove, startPoint, onStartPointUpdate, onInteractionStart, initialViewBox, currentFloorId }: UseMapInteractionProps) => {
   const [interaction, setInteraction] = useState<Interaction>(null);
   const [viewBox, setViewBox] = useState({ x: 0, y: 0, width: 1800, height: 1200 });
-  const lastFloorId = useRef<FloorId | null>(null);
-  
+
   const [drawingCorridor, setDrawingCorridor] = useState<{ p1: Point } | null>(null);
   const [drawPreview, setDrawPreview] = useState<{ p1: Point, p2: Point } | null>(null);
   const [snapResult, setSnapResult] = useState<SnapResult | null>(null);
+  const justFinishedRef = useRef(false);
 
   const resetView = useCallback(() => {
     if (initialViewBox) {
@@ -121,16 +121,18 @@ export const useMapInteraction = ({ svgRef, isEditMode, activeTool, selectedRoom
     }
   }, [initialViewBox, svgRef]);
 
-  // This effect resets the viewbox only when the floor changes,
-  // not every time an element is moved.
+  // This effect resets the viewbox when initialViewBox changes (on data load or floor change)
+  // But we track the floor ID to avoid resetting on every initialViewBox update
+  const previousFloorIdRef = useRef<FloorId | null>(null);
+  
   useEffect(() => {
-    if (initialViewBox && lastFloorId.current !== currentFloorId) {
+    if (initialViewBox && previousFloorIdRef.current !== currentFloorId) {
+        previousFloorIdRef.current = currentFloorId;
         // Defer execution to allow the SVG element to have correct client dimensions
         const timer = setTimeout(() => resetView(), 0);
-        lastFloorId.current = currentFloorId;
         return () => clearTimeout(timer);
     }
-  }, [initialViewBox, currentFloorId, resetView]);
+  }, [currentFloorId, resetView, initialViewBox]);
 
   const getSVGPoint = (e: MouseEvent | React.MouseEvent | React.DragEvent): { x: number; y: number } => {
     const svg = svgRef.current;
@@ -549,5 +551,62 @@ export const useMapInteraction = ({ svgRef, isEditMode, activeTool, selectedRoom
     setViewBox({ x: newX, y: newY, width: newWidth, height: newHeight });
   };
 
-  return { viewBox, interaction, handleMouseDown, zoom, resetView, getSVGPoint, drawPreview, snapResult };
+  const startDrawingFromPoint = (point: Point) => {
+    if (isEditMode && activeTool === 'draw-corridor') {
+      if (drawingCorridor) {
+        // Finish the corridor
+        onInteractionStart(); // Save state before adding the new corridor
+        const snap = findSnapPoint(point, drawingCorridor.p1);
+        const finalPoint = snap?.point || point;
+
+        if (snap && snap.type === 'segment') {
+          // Split existing corridor and add the new one.
+          const corridorToSplit = corridors.find(c => c.id === snap.corridorId);
+          if (corridorToSplit) {
+            const remainingCorridors = corridors.filter(c => c.id !== snap.corridorId);
+            const newSegment1: Corridor = {
+              id: `corridor-${Date.now()}-a`,
+              p1: corridorToSplit.p1,
+              p2: snap.point,
+            };
+            const newSegment2: Corridor = {
+              id: `corridor-${Date.now()}-b`,
+              p1: snap.point,
+              p2: corridorToSplit.p2,
+            };
+            const userCorridor: Corridor = {
+              id: `corridor-${Date.now()}`,
+              p1: drawingCorridor.p1,
+              p2: snap.point,
+            };
+            onCorridorsUpdate([...remainingCorridors, newSegment1, newSegment2, userCorridor]);
+          }
+        } else {
+          // Normal corridor creation (or snap to anchor).
+          const newCorridor: Corridor = {
+            id: `corridor-${Date.now()}`,
+            p1: drawingCorridor.p1,
+            p2: finalPoint,
+          };
+          onCorridorsUpdate([...corridors, newCorridor]);
+        }
+
+        setDrawingCorridor(null);
+        setDrawPreview(null);
+        setSnapResult(null);
+        justFinishedRef.current = true;
+        // Reset the flag after a short delay
+        setTimeout(() => { justFinishedRef.current = false; }, 0);
+      } else {
+        // Start drawing only if we didn't just finish
+        if (!justFinishedRef.current) {
+          const snap = findSnapPoint(point);
+          const finalPoint = snap?.point || point;
+          setDrawingCorridor({ p1: finalPoint });
+        }
+      }
+    }
+  };
+
+  return { viewBox, interaction, handleMouseDown, zoom, resetView, getSVGPoint, drawPreview, snapResult, startDrawingFromPoint };
 };

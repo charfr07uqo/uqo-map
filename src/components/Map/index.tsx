@@ -1,8 +1,28 @@
-import React, { useRef, useState } from 'react';
+/**
+ * Composant Map - Affichage et interaction avec le plan du bâtiment
+ *
+ * Fonctionnalités métier :
+ * - Affichage du plan avec salles, couloirs et portes extérieures
+ * - Gestion des interactions utilisateur (zoom, panoramique, sélection)
+ * - Support du mode édition pour modification des éléments du plan
+ * - Affichage des chemins de navigation et points de départ
+ * - Contrôles d'opacité pour le plan de fond et les locaux
+ *
+ * Objectif : Fournir une interface interactive complète pour visualiser
+ * et éditer le plan du bâtiment de manière intuitive et performante.
+ *
+ * @created 2025-10-09
+ * @author Équipe Développement
+ */
+
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { Slider } from "../ui/slider";
+import { Label } from "../ui/label";
 import type { Room, RoomPart, SpecialTypeInfo, Door, Corridor, Point, ActiveTool, ExteriorDoor, LayoutConfig, VerticalConnector, VerticalConnectorType, FloorId } from '../../types/index.ts';
 import { useMapInteraction } from './useMapInteraction.ts';
 import AnimatedPathFollower from '../AnimatedPathFollower/index.tsx';
 import { useBlobImageLoader } from '../../hooks/useBlobImageLoader.ts';
+import { getVerticalConnectorCenter } from '../../utils/geometry.ts';
 import './Map.css';
 
 interface MapProps {
@@ -99,7 +119,7 @@ const getPartSides = (part: RoomPart) => {
     return { sides: [], perimeter: 0 };
 };
 
-const RenderRoomPart = ({ part, commonProps }: { part: RoomPart, commonProps: any}) => {
+const RenderRoomPart = ({ part, commonProps, ...props }: { part: RoomPart, commonProps: any, [key: string]: any }) => {
     switch (part.shape) {
         case 'triangle':
             return <polygon points={getTrianglePoints(part)} {...commonProps} />;
@@ -170,6 +190,7 @@ const getTextPosition = (item: Room | VerticalConnector) => {
     return { x: firstPart.x + firstPart.width / 2, y: firstPart.y + firstPart.height / 2};
 }
 
+
 const Map: React.FC<MapProps> = (props) => {
   const { rooms, corridors, exteriorDoors, verticalConnectors, highlightedRoomIds, highlightedDoorIds, highlightedCorridorIds, selectedRoomIds, selectedCorridorId, selectedAnchorPoint, selectedExteriorDoorId, selectedVerticalConnectorId, onRoomClick, onCorridorClick, onAnchorClick, onExteriorDoorClick, onVerticalConnectorClick, onRoomUpdate, onCorridorsUpdate, onExteriorDoorMove, isEditMode, activeTool, displayInfo, roomOpacity, onRoomOpacityChange, onAddRoomFromDrop, onAddStairOrElevator, onAddExteriorDoor, onClearSelection, startPoint, onStartPointUpdate, path, onInteractionStart, initialViewBox, backgroundImageUrl, layout } = props;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -178,24 +199,57 @@ const Map: React.FC<MapProps> = (props) => {
 
   const { blobUrl: loadedBackgroundImageUrl, error: imageError } = useBlobImageLoader(backgroundImageUrl);
 
-  const { viewBox, interaction, handleMouseDown, zoom, resetView, getSVGPoint, drawPreview, snapResult } = useMapInteraction({
+  const { viewBox, interaction, handleMouseDown, zoom, resetView, getSVGPoint, drawPreview, snapResult, startDrawingFromPoint } = useMapInteraction({
     ...props,
     initialViewBox,
     onInteractionStart,
     svgRef,
   });
 
-  const handleDragOver = (e: React.DragEvent) => {
+
+  // Debounced function to recenter the map on window resize
+  const debounceTimeoutRef = useRef<NodeJS.Timeout>();
+  const debouncedResetView = useCallback(() => {
+    if (debounceTimeoutRef.current) {
+      clearTimeout(debounceTimeoutRef.current);
+    }
+    debounceTimeoutRef.current = setTimeout(() => {
+      resetView();
+    }, 250); // 250ms debounce
+  }, [resetView]);
+
+  // Add window resize listener to recenter the map
+  useEffect(() => {
+    window.addEventListener('resize', debouncedResetView);
+    return () => {
+      window.removeEventListener('resize', debouncedResetView);
+      if (debounceTimeoutRef.current) {
+        clearTimeout(debounceTimeoutRef.current);
+      }
+    };
+  }, [debouncedResetView]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+  
+  const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingOver(true);
-  };
+  }, []);
   
-  const handleDragLeave = () => {
-    setIsDraggingOver(false);
-  };
-  
-  const handleDrop = (e: React.DragEvent) => {
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault();
+    // Only set to false if we're leaving the SVG element itself
+    if (e.currentTarget === e.target) {
+      setIsDraggingOver(false);
+    }
+  }, []);
+  
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     setIsDraggingOver(false);
     const shapeType = e.dataTransfer.getData('shapeType');
     if (getSVGPoint) {
@@ -206,7 +260,7 @@ const Map: React.FC<MapProps> = (props) => {
           onAddStairOrElevator(shapeType as VerticalConnectorType, point);
       }
     }
-  };
+  }, [getSVGPoint, onAddRoomFromDrop, onAddStairOrElevator]);
   
   const handleMapClick = (e: React.MouseEvent) => {
     if (e.target !== e.currentTarget) return;
@@ -252,7 +306,7 @@ const Map: React.FC<MapProps> = (props) => {
   ].filter(Boolean).join(' ');
 
   return (
-    <div className="map-container">
+    <div className="w-full relative flex-grow flex flex-col max-h-screen overflow-hidden">
       <svg
         ref={svgRef}
         viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
@@ -265,6 +319,7 @@ const Map: React.FC<MapProps> = (props) => {
             }
         }}
         onClick={handleMapClick}
+        onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -331,13 +386,27 @@ const Map: React.FC<MapProps> = (props) => {
                             cx={corridor.p1.x} cy={corridor.p1.y} r="4"
                             className={`corridor-anchor ${isP1Selected ? 'selected' : ''} ${isP1Snapped ? 'snapped' : ''}`}
                             onMouseDown={(e) => isEditMode && activeTool === 'select' && handleMouseDown(e, { corridorId: corridor.id, anchor: 'p1' }, 'move-corridor-anchor')}
-                            onClick={(e) => { e.stopPropagation(); isEditMode && activeTool === 'select' && onAnchorClick(corridor.p1); }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isEditMode && activeTool === 'select') {
+                                onAnchorClick(corridor.p1);
+                              } else if (isEditMode && activeTool === 'draw-corridor') {
+                                startDrawingFromPoint(corridor.p1);
+                              }
+                            }}
                         />
                         <circle
                             cx={corridor.p2.x} cy={corridor.p2.y} r="4"
                             className={`corridor-anchor ${isP2Selected ? 'selected' : ''} ${isP2Snapped ? 'snapped' : ''}`}
                             onMouseDown={(e) => isEditMode && activeTool === 'select' && handleMouseDown(e, { corridorId: corridor.id, anchor: 'p2' }, 'move-corridor-anchor')}
-                            onClick={(e) => { e.stopPropagation(); isEditMode && activeTool === 'select' && onAnchorClick(corridor.p2); }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isEditMode && activeTool === 'select') {
+                                onAnchorClick(corridor.p2);
+                              } else if (isEditMode && activeTool === 'draw-corridor') {
+                                startDrawingFromPoint(corridor.p2);
+                              }
+                            }}
                         />
                     </g>
                 );
@@ -363,7 +432,14 @@ const Map: React.FC<MapProps> = (props) => {
                         key={door.id}
                         className={groupClasses}
                         transform={transform}
-                        onClick={(e) => { e.stopPropagation(); isEditMode && activeTool === 'select' && onExteriorDoorClick(door.id); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isEditMode && activeTool === 'select') {
+                            onExteriorDoorClick(door.id);
+                          } else if (isEditMode && activeTool === 'draw-corridor') {
+                            startDrawingFromPoint(door.position);
+                          }
+                        }}
                         onMouseDown={(e) => isEditMode && activeTool === 'select' && handleMouseDown(e, door, 'move-exterior-door')}
                     >
                         <circle cx="0" cy="0" r="12" className="exterior-door-circle" />
@@ -407,7 +483,16 @@ const Map: React.FC<MapProps> = (props) => {
                       
                       const commonProps = {
                         className: vcClasses,
-                        onClick: (e: React.MouseEvent) => onVerticalConnectorClick(e, vc.id),
+                        onClick: (e: React.MouseEvent) => {
+                          if (isEditMode && activeTool === 'select') {
+                            onVerticalConnectorClick(e, vc.id);
+                          } else if (isEditMode && activeTool === 'draw-corridor') {
+                            const center = getVerticalConnectorCenter(vc);
+                            if (center) {
+                              startDrawingFromPoint(center);
+                            }
+                          }
+                        },
                         // FIX: Pass the vertical connector `vc` to handleMouseDown for move operations.
                         onMouseDown: (e: React.MouseEvent) => handleMouseDown(e, vc, 'move'),
                         style: { opacity: roomOpacity },
@@ -626,40 +711,40 @@ const Map: React.FC<MapProps> = (props) => {
             )}
         </g>
       </svg>
-      <div className="map-controls">
-        <div className="control-panel">
-            <button onClick={() => zoom(0.8)} className="map-control-button" aria-label="Zoom avant">+</button>
-            <button onClick={() => zoom(1.25)} className="map-control-button" aria-label="Zoom arrière">-</button>
-            <button onClick={resetView} className="map-control-button" aria-label="Réinitialiser la vue">⌖</button>
+      <div className="absolute top-4 right-4 flex flex-col gap-2 z-[15]">
+        <div className="glass rounded-xl shadow-2xl flex overflow-hidden">
+            <button onClick={() => zoom(0.8)} className="h-10 w-10 flex items-center justify-center text-foreground hover:bg-primary/20 hover:text-primary transition-all border-r border-border/30 text-base font-semibold" aria-label="Zoom avant">+</button>
+            <button onClick={() => zoom(1.25)} className="h-10 w-10 flex items-center justify-center text-foreground hover:bg-primary/20 hover:text-primary transition-all border-r border-border/30 text-base font-semibold" aria-label="Zoom arrière">−</button>
+            <button onClick={resetView} className="h-10 w-10 flex items-center justify-center text-foreground hover:bg-primary/20 hover:text-primary transition-all text-lg" aria-label="Réinitialiser la vue">⌖</button>
         </div>
-        <div className="control-panel display-controls">
-            <div className="slider-group">
-                <label htmlFor="bg-opacity-slider">Plan</label>
-                <input
+        <div className="glass rounded-xl shadow-2xl flex flex-col p-3 gap-3">
+            <div className="flex items-center gap-2">
+                <Label htmlFor="bg-opacity-slider" className="w-11 text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Plan</Label>
+                <Slider
                     id="bg-opacity-slider"
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={backgroundOpacity}
-                    onChange={(e) => setBackgroundOpacity(parseFloat(e.target.value))}
+                    className="flex-1 min-w-20"
+                    value={[backgroundOpacity]}
+                    onValueChange={(vals) => setBackgroundOpacity(vals[0])}
+                    min={0}
+                    max={1}
+                    step={0.05}
                     aria-label="Opacité du plan"
                 />
-                <span className="opacity-value">{Math.round(backgroundOpacity * 100)}%</span>
+                <span className="text-xs tabular-nums w-9 text-right text-muted-foreground">{Math.round(backgroundOpacity * 100)}%</span>
             </div>
-            <div className="slider-group">
-                <label htmlFor="room-opacity-slider">Locaux</label>
-                <input
+            <div className="flex items-center gap-2">
+                <Label htmlFor="room-opacity-slider" className="w-11 text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Locaux</Label>
+                <Slider
                     id="room-opacity-slider"
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={roomOpacity}
-                    onChange={(e) => onRoomOpacityChange(parseFloat(e.target.value))}
+                    className="flex-1 min-w-20"
+                    value={[roomOpacity]}
+                    onValueChange={(vals) => onRoomOpacityChange(vals[0])}
+                    min={0}
+                    max={1}
+                    step={0.05}
                     aria-label="Opacité des locaux"
                 />
-                <span className="opacity-value">{Math.round(roomOpacity * 100)}%</span>
+                <span className="text-xs tabular-nums w-9 text-right text-muted-foreground">{Math.round(roomOpacity * 100)}%</span>
             </div>
         </div>
       </div>

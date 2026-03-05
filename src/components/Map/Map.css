@@ -1,16 +1,8 @@
-.map-container {
-  width: 100%;
-  position: relative; /* For positioning zoom controls */
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-}
-
 .map-svg {
   width: 100%;
   height: 100%;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border: 1px solid hsl(var(--border) / 0.3);
+  border-radius: 12px;
   background-color: transparent;
   position: relative;
 }
@@ -26,31 +18,12 @@
 }
 
 .map-svg.drop-target {
-  outline: 2px dashed var(--primary-color);
+  outline: 2px dashed hsl(var(--primary));
   outline-offset: -2px;
-  box-shadow: 0 0 0 4px var(--primary-color);
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.2);
 }
 
-.map-controls {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  z-index: 10;
-}
-
-.control-panel {
-  background-color: var(--white-color);
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-  display: flex;
-  overflow: hidden; /* To make children have rounded corners */
-}
-
-.control-panel .map-control-button {
+.map-control-button {
     border-radius: 0;
     width: 38px;
     height: 38px;
@@ -69,105 +42,18 @@
     padding: 0;
 }
 
-.control-panel .map-control-button:not(:last-child) {
+.map-control-button:not(:last-child) {
     border-right: 1px solid var(--border-color);
 }
 
-.control-panel .map-control-button:hover {
+.map-control-button:hover {
   background-color: #f8f9fa;
 }
 
-.control-panel .map-control-button:active {
+.map-control-button:active {
   background-color: #e9ecef;
 }
 
-.display-controls {
-    flex-direction: column;
-    padding: 0.75rem;
-    gap: 0.75rem;
-}
-
-.slider-group {
-    display: grid;
-    grid-template-columns: 45px 1fr auto;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.slider-group label {
-    font-size: 0.8rem;
-    font-weight: 500;
-    color: var(--text-color);
-}
-
-.slider-group .map-control-button {
-    width: 28px;
-    height: 28px;
-    font-size: 0.9rem;
-    color: #7f8c8d;
-    border-right: none !important;
-}
-
-.slider-group .map-control-button:hover {
-    color: var(--text-color);
-    background-color: #f0f0f0;
-}
-
-.opacity-value {
-    font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    width: 35px;
-    color: var(--text-color);
-}
-
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 8px;
-  background: #ddd;
-  border-radius: 5px;
-  outline: none;
-  opacity: 0.7;
-  transition: opacity .2s;
-  cursor: pointer;
-}
-
-input[type="range"]:hover {
-  opacity: 1;
-}
-
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  background: var(--primary-color);
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-input[type="range"]::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  background: var(--primary-color);
-  border-radius: 50%;
-  cursor: pointer;
-  border: none;
-}
-
-input[type="range"]:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-input[type="range"]:disabled::-webkit-slider-thumb {
-  background: #BDBDBD;
-}
-input[type="range"]:disabled::-moz-range-thumb {
-  background: #BDBDBD;
-}
 
 .room-group {
   transition: opacity 0.3s ease-in-out;
@@ -228,15 +114,39 @@ input[type="range"]:disabled::-moz-range-thumb {
 
 /* Corridor styles */
 .corridor-line {
-    stroke: #34495e;
-    stroke-width: 2px;
-    pointer-events: none; /* The hitbox will handle pointer events */
+    stroke: #fbbf24;
+    stroke-width: 5px;
+    stroke-dasharray: 14 10;
+    stroke-linecap: round;
+    pointer-events: none;
     transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.3s ease;
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.6));
+    animation: corridor-flow 2s linear infinite;
+}
+
+@keyframes corridor-flow {
+    from {
+        stroke-dashoffset: 24;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes corridor-glow {
+    0%, 100% {
+        filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.6));
+        stroke-width: 5px;
+    }
+    50% {
+        filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.9));
+        stroke-width: 6px;
+    }
 }
 
 .corridor-hitbox {
     stroke: transparent;
-    stroke-width: 12px;
+    stroke-width: 20px;
 }
 
 .corridor-group.editable .corridor-hitbox {
@@ -244,29 +154,45 @@ input[type="range"]:disabled::-moz-range-thumb {
 }
 
 .corridor-anchor {
-    fill: #3498db;
-    stroke: #ffffff;
-    stroke-width: 1.5px;
+    fill: #fbbf24;
+    stroke: hsl(var(--background));
+    stroke-width: 2.5px;
     transition: fill 0.2s ease, r 0.2s ease, filter 0.3s ease;
     cursor: pointer;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
 }
 
 .corridor-group.highlighted .corridor-line {
-    stroke: var(--highlight-color);
-    stroke-width: 3px;
+    stroke: #fbbf24;
+    stroke-width: 6px;
+    animation: corridor-flow 1s linear infinite, corridor-glow 1.5s ease-in-out infinite;
 }
 
 .corridor-group.highlighted .corridor-anchor {
-    fill: var(--highlight-color);
+    fill: #fbbf24;
+    r: 7px;
+    animation: pulse-glow 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse-glow {
+    0%, 100% {
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+    }
+    50% {
+        filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.9));
+    }
 }
 
 .corridor-group.selected .corridor-line {
-    stroke: var(--selected-stroke-color);
-    stroke-width: 3px;
+    stroke: #ef4444;
+    stroke-width: 6px;
+    stroke-dasharray: 10 8;
+    animation: corridor-flow 1.5s linear infinite;
+    filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.7));
 }
 
 .corridor-group.selected .corridor-anchor {
-    fill: var(--selected-stroke-color);
+    fill: #ef4444;
 }
 
 .corridor-group.editable .corridor-anchor:not(.selected) {
@@ -274,17 +200,29 @@ input[type="range"]:disabled::-moz-range-thumb {
 }
 
 .corridor-anchor.selected {
-    fill: var(--highlight-color);
-    stroke: var(--selected-stroke-color);
-    r: 6px;
+    fill: #fbbf24;
+    stroke: #ef4444;
+    r: 8px;
+    stroke-width: 3px;
 }
 
 .corridor-anchor.snapped {
-    fill: var(--highlight-color);
-    r: 7px;
-    stroke: var(--primary-color);
-    stroke-width: 2px;
-    transition: r 0.1s ease-in-out, fill 0.1s ease-in-out;
+    fill: #fbbf24;
+    r: 9px;
+    stroke: hsl(var(--ring));
+    stroke-width: 3px;
+    animation: snap-pulse 0.6s ease-in-out infinite;
+}
+
+@keyframes snap-pulse {
+    0%, 100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.2);
+        opacity: 0.8;
+    }
 }
 
 /* Exterior Door Styles */
@@ -323,30 +261,59 @@ input[type="range"]:disabled::-moz-range-thumb {
 }
 
 .preview-corridor-line {
-    stroke: var(--primary-color);
-    stroke-width: 2px;
-    stroke-dasharray: 6 3;
+    stroke: #fbbf24;
+    stroke-width: 5px;
+    stroke-dasharray: 12 8;
+    stroke-linecap: round;
     pointer-events: none;
+    filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.7));
+    animation: corridor-flow 1.5s linear infinite, preview-pulse 1s ease-in-out infinite;
+}
+
+@keyframes preview-pulse {
+    0%, 100% {
+        opacity: 0.8;
+    }
+    50% {
+        opacity: 1;
+    }
 }
 
 .snap-highlight {
     fill: none;
-    stroke: var(--highlight-color);
-    stroke-width: 3px;
+    stroke: #fbbf24;
+    stroke-width: 5px;
     pointer-events: none;
-    animation: pulse 1s infinite;
+    animation: snap-highlight-pulse 1s ease-in-out infinite;
 }
 
-@keyframes pulse {
-    0% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.2); opacity: 0.7; }
-    100% { transform: scale(1); opacity: 1; }
+@keyframes snap-highlight-pulse {
+    0%, 100% { 
+        transform: scale(1); 
+        opacity: 0.9;
+        stroke-width: 5px;
+    }
+    50% { 
+        transform: scale(1.3); 
+        opacity: 0.5;
+        stroke-width: 3px;
+    }
 }
 
 /* Pathfinding styles */
 .start-point-marker {
     cursor: grab;
-    filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.3));
+    filter: drop-shadow(0px 4px 10px rgba(251, 191, 36, 0.7));
+    animation: marker-bounce 2s ease-in-out infinite;
+}
+
+@keyframes marker-bounce {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-4px);
+    }
 }
 
 .start-point-marker:active {
@@ -355,21 +322,33 @@ input[type="range"]:disabled::-moz-range-thumb {
 
 .path-line {
     fill: none;
-    stroke: var(--primary-color);
-    stroke-width: 5px;
+    stroke: #10b981;
+    stroke-width: 7px;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-dasharray: 10 10;
-    animation: path-ant-trail 1s linear infinite;
+    stroke-dasharray: 18 14;
     pointer-events: none;
+    filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.7));
+    animation: path-ant-trail 1.5s linear infinite, path-glow 2s ease-in-out infinite;
 }
 
 @keyframes path-ant-trail {
     from {
-        stroke-dashoffset: 20;
+        stroke-dashoffset: 32;
     }
     to {
         stroke-dashoffset: 0;
+    }
+}
+
+@keyframes path-glow {
+    0%, 100% {
+        filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.7));
+        stroke-width: 7px;
+    }
+    50% {
+        filter: drop-shadow(0 0 18px rgba(16, 185, 129, 1));
+        stroke-width: 8px;
     }
 }
 

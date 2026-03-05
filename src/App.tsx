@@ -16,8 +16,8 @@ import ConfirmationModal from './components/ConfirmationModal/index.tsx';
 import FloorSelector from './components/FloorSelector/index.tsx';
 import DisplayOptionsPanel from './components/DisplayOptionsPanel/index.tsx';
 import GroupTransformPanel from './components/GroupTransformPanel/index.tsx';
+import { Button } from './components/ui/button';
 import { useAppLogic } from './hooks/useAppLogic.ts';
-import './App.css';
 import type { FloorId } from './types/index.ts';
 
 export const floorConfig = {
@@ -126,44 +126,97 @@ const App = () => {
   const selectedVerticalConnector = selectedVerticalConnectorId ? mapData.verticalConnectors?.find(vc => vc.id === selectedVerticalConnectorId) : null;
 
   return (
-    <div className="app-container">
-      <header className="app-header">
-        <h1>Plan de Bâtiment Interactif</h1>
-        <div className="header-controls">
-          {isEditMode && (
-            <>
-              <button onClick={handleUndo} className="control-button" disabled={!canUndo} aria-label="Annuler (Ctrl+Z)" title="Annuler (Ctrl+Z)">
-                <i className="fa-solid fa-rotate-left"></i>
-              </button>
-              <button onClick={handleRedo} className="control-button" disabled={!canRedo} aria-label="Rétablir (Ctrl+Y)" title="Rétablir (Ctrl+Y)">
-                <i className="fa-solid fa-rotate-right"></i>
-              </button>
-              <div className="control-separator"></div>
-            </>
-          )}
-          <button onClick={() => setView(view === 'map' ? 'json' : 'map')} className="control-button" aria-label={view === 'map' ? 'Afficher les données JSON' : 'Retourner à la carte'}>
-            {view === 'map' ? 'Afficher JSON' : 'Retour à la Carte'}
-          </button>
-          <button onClick={toggleEditMode} className={`control-button ${isEditMode ? 'active' : ''}`} aria-pressed={isEditMode}>
-            {isEditMode ? 'Quitter le Mode Édition' : 'Mode Édition'}
-          </button>
+    <div className="min-h-screen flex flex-col bg-background">
+      <header className="border-b border-border/50 bg-card/50 backdrop-blur-xl">
+        <div className="px-6 py-3 flex justify-between items-center">
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 bg-gradient-to-br from-primary to-primary/70 rounded-xl flex items-center justify-center shadow-lg">
+                <i className="fa-solid fa-map-location-dot text-white text-base"></i>
+              </div>
+              <div>
+                <h1 className="text-base font-semibold text-foreground tracking-tight">UQO Navigation</h1>
+                <p className="text-[10px] text-muted-foreground">Éditeur de plan interactif</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {isEditMode && (
+              <>
+                <div className="flex items-center gap-1 mr-2">
+                  <Button
+                    onClick={handleUndo}
+                    variant="ghost"
+                    size="icon"
+                    disabled={!canUndo}
+                    aria-label="Annuler (Ctrl+Z)"
+                    title="Annuler"
+                    className="h-8 w-8 hover:bg-muted/50"
+                  >
+                    <i className="fa-solid fa-rotate-left text-sm"></i>
+                  </Button>
+                  <Button
+                    onClick={handleRedo}
+                    variant="ghost"
+                    size="icon"
+                    disabled={!canRedo}
+                    aria-label="Rétablir (Ctrl+Y)"
+                    title="Rétablir"
+                    className="h-8 w-8 hover:bg-muted/50"
+                  >
+                    <i className="fa-solid fa-rotate-right text-sm"></i>
+                  </Button>
+                </div>
+                <div className="w-px h-5 bg-border/50"></div>
+              </>
+            )}
+            <Button
+              onClick={() => setView(view === 'map' ? 'json' : 'map')}
+              variant="ghost"
+              size="sm"
+              aria-label={view === 'map' ? 'Afficher les données JSON' : 'Retourner à la carte'}
+              className="h-8 text-xs hover:bg-muted/50"
+            >
+              <i className={`fa-solid ${view === 'map' ? 'fa-code' : 'fa-map'} mr-1.5 text-xs`}></i>
+              {view === 'map' ? 'JSON' : 'Carte'}
+            </Button>
+            <Button
+              onClick={toggleEditMode}
+              variant={isEditMode ? "default" : "outline"}
+              size="sm"
+              aria-pressed={isEditMode}
+              className="h-8 text-xs"
+            >
+              <i className={`fa-solid ${isEditMode ? 'fa-check' : 'fa-pen-to-square'} mr-1.5 text-xs`}></i>
+              {isEditMode ? 'Terminer' : 'Éditer'}
+            </Button>
+          </div>
         </div>
       </header>
 
       {view === 'map' ? (
-        <main className="main-content">
-          <div className="map-and-editor">
-            <div className="top-controls-container">
-                <div className="search-and-path">
+        <main className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex flex-col">
+            <div className="flex justify-between items-center px-6 py-3 bg-card/30 border-b border-border/50">
+                <div className="flex items-center gap-3 relative z-10">
                     <SearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} isDisabled={isEditMode} suggestions={searchResults} />
                     {!isEditMode && searchResults.length === 1 && !path && !startPoint && (
                     <PathPanel onSetStartPoint={() => setActiveTool('set-start-point')} />
                     )}
                 </div>
-                <FloorSelector floors={floorConfig} floorOrder={floorOrder} currentFloor={currentFloorId} onSelectFloor={(id) => handleFloorChange(id as FloorId)} />
+                <div className="relative z-20">
+                  <FloorSelector floors={floorConfig} floorOrder={floorOrder} currentFloor={currentFloorId} onSelectFloor={(id) => handleFloorChange(id as FloorId)} />
+                </div>
             </div>
-            <p className="error-message">{errorMessage}</p>
-            <div className="map-wrapper">
+            {errorMessage && (
+              <div className="px-6 py-2 bg-destructive/10 border-b border-destructive/20">
+                <p className="text-destructive text-sm flex items-center gap-2">
+                  <i className="fa-solid fa-circle-exclamation"></i>
+                  {errorMessage}
+                </p>
+              </div>
+            )}
+            <div className="flex-1 relative">
               <Toolbar activeTool={activeTool} onToolSelect={setActiveTool} isEditMode={isEditMode} />
               <Map 
                   rooms={displayedMapData.rooms}
@@ -210,24 +263,28 @@ const App = () => {
             </div>
           </div>
           {isEditMode && (
-            <aside className="sidebar">
-                <div className="sidebar-tabs">
-                    <button 
-                        className={`sidebar-tab ${activeSidebarTab === 'edit' ? 'active' : ''}`}
+            <aside className="w-80 bg-card/30 border-l border-border/50 backdrop-blur-xl flex flex-col">
+                <div className="flex border-b border-border/50">
+                    <Button
+                        variant={activeSidebarTab === 'edit' ? 'default' : 'ghost'}
+                        className="flex-1 rounded-none h-10 text-xs font-medium"
                         onClick={() => setActiveSidebarTab('edit')}
                         aria-pressed={activeSidebarTab === 'edit'}
                     >
-                        <i className="fa-solid fa-pen-to-square"></i> Édition
-                    </button>
-                    <button 
-                        className={`sidebar-tab ${activeSidebarTab === 'log' ? 'active' : ''}`}
+                        <i className="fa-solid fa-pen-to-square mr-2 text-xs"></i>
+                        Édition
+                    </Button>
+                    <Button
+                        variant={activeSidebarTab === 'log' ? 'default' : 'ghost'}
+                        className="flex-1 rounded-none h-10 text-xs font-medium"
                         onClick={() => setActiveSidebarTab('log')}
                         aria-pressed={activeSidebarTab === 'log'}
                     >
-                        <i className="fa-solid fa-clipboard-list"></i> Journal
-                    </button>
+                        <i className="fa-solid fa-clipboard-list mr-2 text-xs"></i>
+                        Journal
+                    </Button>
                 </div>
-                <div className="sidebar-content">
+                <div className="flex-1 overflow-auto p-4">
                     {activeSidebarTab === 'edit' && (
                         <>
                           {isGroupSelectionActive ? (
@@ -253,15 +310,17 @@ const App = () => {
                         </>
                     )}
                     {activeSidebarTab === 'log' && (
-                        <ul className="log-list-panel">
+                        <div className="space-y-2">
                             {actionLog.length > 0 ? (
                             actionLog.map((log, index) => (
-                                <li key={index} className="log-item">{log}</li>
+                                <div key={index} className="text-xs p-2.5 bg-muted/30 rounded-lg border border-border/30 text-muted-foreground">
+                                  {log}
+                                </div>
                             ))
                             ) : (
-                            <li className="log-item" style={{ color: '#7f8c8d' }}>Aucune action récente.</li>
+                            <p className="text-xs p-3 text-muted-foreground text-center">Aucune action récente</p>
                             )}
-                        </ul>
+                        </div>
                     )}
                 </div>
             </aside>

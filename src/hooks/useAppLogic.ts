@@ -406,7 +406,7 @@ export const useAppLogic = ({ floorConfig, sectorInfo, specialRoomTypesInfo }: A
         return;
     }
 
-    const tolerance = 0.01;
+    const tolerance = 0.1;
     const isClose = (p1: Point, p2: Point) => Math.abs(p1.x - p2.x) < tolerance && Math.abs(p1.y - p2.y) < tolerance;
 
     let connectionPoints: Point[] = [];
@@ -542,21 +542,59 @@ export const useAppLogic = ({ floorConfig, sectorInfo, specialRoomTypesInfo }: A
   }, []);
 
   const handleVerticalConnectorMove = useCallback((movedConnector: VerticalConnector, dx: number, dy: number) => {
-    const { updatedCorridors, updatedGlobalVerticalConnectors } = mapService.moveVerticalConnector(
-        mapData.corridors,
-        globalVerticalConnectors,
-        movedConnector,
-        dx,
-        dy
-    );
-    
-    setGlobalVerticalConnectors(updatedGlobalVerticalConnectors);
-    setMapData(currentData => ({
-        ...currentData,
-        corridors: updatedCorridors,
-        verticalConnectors: updatedGlobalVerticalConnectors.filter(vc => vc.connectedFloors.includes(currentFloorId)),
-    }));
-  }, [mapData.corridors, globalVerticalConnectors, currentFloorId]);
+    // Calculate the new state once and update atomically to avoid multiple re-renders
+    const oldCenter = mapService.getVerticalConnectorCenter(movedConnector);
+
+    setGlobalVerticalConnectors(currentGlobalVCs => {
+        const updatedGlobalVCs = currentGlobalVCs.map(vc =>
+            vc.id === movedConnector.id
+                ? { ...vc, parts: movedConnector.parts.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })) }
+                : vc
+        );
+
+        // Update current floor data atomically
+        setPerFloorData(currentPerFloorData => {
+            if (!currentPerFloorData) return currentPerFloorData;
+
+            const currentFloorData = currentPerFloorData[currentFloorId];
+            if (!currentFloorData) return currentPerFloorData;
+
+            let updatedFloorData = { ...currentFloorData };
+            let updatedPerFloorData = { ...currentPerFloorData };
+
+            if (oldCenter) {
+                const newCenter = { x: oldCenter.x + dx, y: oldCenter.y + dy };
+
+                // Update corridors connected to the old center
+                const isClose = (p1: Point, p2: Point) => Math.abs(p1.x - p2.x) < 0.1 && Math.abs(p1.y - p2.y) < 0.1;
+                const updatedCorridors = currentFloorData.corridors.map(c => {
+                    const p1Matches = isClose(c.p1, oldCenter);
+                    const p2Matches = isClose(c.p2, oldCenter);
+                    if (p1Matches || p2Matches) {
+                        return { ...c, p1: p1Matches ? newCenter : c.p1, p2: p2Matches ? newCenter : c.p2 };
+                    }
+                    return c;
+                });
+
+                updatedFloorData = { ...currentFloorData, corridors: updatedCorridors };
+                updatedPerFloorData = { ...currentPerFloorData, [currentFloorId]: updatedFloorData };
+            }
+
+            setPerFloorData(updatedPerFloorData);
+
+            // Update mapData with the calculated state
+            const currentFloorVerticalConnectors = updatedGlobalVCs.filter(vc => vc.connectedFloors.includes(currentFloorId));
+            setMapData(currentMapData => ({
+                ...updatedFloorData,
+                verticalConnectors: currentFloorVerticalConnectors,
+            }));
+
+            return updatedPerFloorData;
+        });
+
+        return updatedGlobalVCs;
+    });
+  }, [currentFloorId]);
 
   const handleMergeRooms = () => {
     if (selectedRoomIds.length < 2) return;
