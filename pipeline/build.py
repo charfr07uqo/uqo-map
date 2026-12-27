@@ -17,13 +17,14 @@ import networkx as nx
 import numpy as np
 from scipy import ndimage as ndi
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon
-from shapely.ops import unary_union
+from shapely.ops import transform, unary_union
 from skimage.graph import route_through_array
 from skimage.morphology import skeletonize
 from skimage.segmentation import watershed
 
 import curation as cur
 import vectors
+from normalize import normalize, straight_outline
 
 HERE = Path(__file__).parent
 S = 8  # pixels par point PDF
@@ -44,6 +45,18 @@ def to_m(k, pts):
     s, tx, ty = ALIGN[k]
     p = np.asarray(pts, float).reshape(-1, 2)
     return np.c_[(p[:, 0] * s + tx - ORIGIN[0]) * M, (p[:, 1] * s + ty - ORIGIN[1]) * M]
+
+
+def in_m(k, shape):
+    """Forme shapely de la page de l'étage k -> repère commun en mètres."""
+    s, tx, ty = ALIGN[k]
+    return transform(lambda x, y: ((np.asarray(x) * s + tx - ORIGIN[0]) * M, (np.asarray(y) * s + ty - ORIGIN[1]) * M), shape)
+
+
+def in_page(k, shape):
+    """Opération inverse de `in_m`."""
+    s, tx, ty = ALIGN[k]
+    return transform(lambda x, y: ((np.asarray(x) / M + ORIGIN[0] - tx) / s, (np.asarray(y) / M + ORIGIN[1] - ty) / s), shape)
 
 
 def r2(p):
@@ -689,7 +702,6 @@ def finish(args):
         if any(np.hypot(*(mid - e["p"])) < 11 for e in entrances) and all(np.hypot(*(mid - q)) > 0.5 for q in known):
             doors.append(dict(hinge=d["hinge"], jamb=d["jamb"], spaces=(0, 0)))
     # frontière extérieure et masse des murs
-    building = unary_union([s["poly"].buffer(0.01) for s in spaces.values()])
     ext = np.zeros((H, W), np.uint8)
     for s in spaces.values():
         cv2.fillPoly(ext, [np.int32(np.array(s["poly"].exterior.coords) * S)], 1)
@@ -702,11 +714,24 @@ def finish(args):
     wall = ((closed > 0) | cavity[lab]) & (ext == 0) & (dist < 3.6)
     foot = cv2.morphologyEx((ext | wall).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8))
     foot = cv2.morphologyEx(foot, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
-    outline = rings(foot, eps=0.22).buffer(0)
+    # formes régulières : la navigation ci-dessus reste calculée sur le tracé fidèle des plans
+    sills = [[*to_m(k, [d["hinge"]])[0], *to_m(k, [d["jamb"]])[0]] for d in doors]
+    centers = {i: [tuple(to_m(k, [nodes[s["node"]]["p"]])[0])] for i, s in spaces.items() if s["kind"] != "elevator"}
+    regular = normalize({i: in_m(k, s["poly"]) for i, s in spaces.items()}, sills, centers)
+    for i, p in regular.items():
+        spaces[i]["poly"] = in_page(k, p)
+    building = unary_union([s["poly"].buffer(0.01) for s in spaces.values()])
+    outline = in_page(k, straight_outline(in_m(k, rings(foot, eps=0.1).buffer(0)))).union(building).buffer(0)
+    for d in doors:  # seuils droits, dans l'axe du mur
+        a, b = np.array(d["hinge"], float), np.array(d["jamb"], float)
+        for t in (0, 1):
+            if abs(b[t] - a[t]) < 0.3 * abs(b[1 - t] - a[1 - t]):
+                a[t] = b[t] = (a[t] + b[t]) / 2
+        d["hinge"], d["jamb"] = a, b
     door_zone = unary_union([LineString([d["hinge"], d["jamb"]]).buffer(0.75, cap_style=2) for d in doors] or [Point(0, 0)])
     # l'épaisseur du mur au droit d'une porte appartient déjà à l'un des deux espaces
     walls = outline.difference(building.buffer(0.02)).difference(door_zone)
-    walls = walls.buffer(-0.06, quad_segs=1, join_style=2).buffer(0.06, quad_segs=1, join_style=2).simplify(0.13)
+    walls = walls.buffer(-0.06, quad_segs=1, join_style=2).buffer(0.06, quad_segs=1, join_style=2).simplify(0.05)
     wall_polys = [g for g in getattr(walls, "geoms", [walls]) if g.area > 0.35]
 
     marks = [dict(number=num, floor=fid, p=p) for num, fl, p in cur.SERVICE_MARKS if fl == k]
