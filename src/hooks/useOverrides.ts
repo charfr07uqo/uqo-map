@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { EMPTY_OVERRIDES, type Overrides } from '../../shared/types.ts'
 
 const CACHE_KEY = 'uqo-carte-modifications-2'
+/** Version de démonstration sans serveur : la carte suit les plans d'origine. */
+const IS_STATIC = import.meta.env.VITE_STATIC === '1'
 
 function readCache(): Overrides {
   try {
@@ -25,7 +27,7 @@ export interface LiveOverrides {
 
 export function useOverrides(): LiveOverrides {
   const [overrides, setOverrides] = useState(readCache)
-  const [settled, setSettled] = useState(false)
+  const [settled, setSettled] = useState(IS_STATIC)
   const accept = useCallback((next: Overrides) => {
     setOverrides((current) => (current.revision === next.revision ? current : next))
     try {
@@ -36,6 +38,7 @@ export function useOverrides(): LiveOverrides {
   }, [])
 
   useEffect(() => {
+    if (IS_STATIC) return
     let active = true
     const refresh = async () => {
       try {

@@ -53,6 +53,12 @@ Pour développer, `npm run dev` lance le serveur et l'interface avec rechargemen
 
 En production, placer le serveur derrière un relais HTTPS : le mot de passe ne doit pas circuler en clair.
 
+### Démonstration sur GitHub Pages
+
+À chaque envoi sur `main`, `.github/workflows/pages.yml` teste, compile et publie la carte publique à <https://charfr07uqo.github.io/uqo-map/>. Réglage à faire une fois dans le dépôt : **Settings → Pages → Source : GitHub Actions**.
+
+Cette version n'a pas de serveur : pas d'administration, de bornes ni de mises à jour en direct, et elle montre les plans d'origine.
+
 ## Adresses
 
 | Adresse | Écran |

@@ -120,5 +120,5 @@ export function LangToggle() {
 }
 
 export function Logo() {
-  return <img className="logo" src="/brand/uqo-blanc.svg" alt="Université du Québec en Outaouais" width="958" height="216" />
+  return <img className="logo" src={`${import.meta.env.BASE_URL}brand/uqo-blanc.svg`} alt="Université du Québec en Outaouais" width="958" height="216" />
 }

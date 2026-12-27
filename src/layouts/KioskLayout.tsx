@@ -85,7 +85,7 @@ export function KioskLayout() {
 
   const here = useMemo(() => (kiosk ? { floor: kiosk.floor, p: kiosk.p, text: t.here } : null), [kiosk, t])
   const destination = state.to === NEAREST_WASHROOM ? t.nearestWashroom : route.to ? placeLine(route.to, state.lang) : ''
-  const phoneUrl = location.origin + '/' + toQuery(state)
+  const phoneUrl = location.origin + import.meta.env.BASE_URL + toQuery(state)
   const reachable = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   const askingFrom = state.routing && !state.from
 

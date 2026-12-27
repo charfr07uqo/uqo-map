@@ -159,7 +159,7 @@ export class Surroundings {
   private loadPhoto(name: string, area: Zone, detail: boolean): void {
     const [x0, z0, x1, z1] = area
     const texture = new TextureLoader().load(
-      `/surroundings/${name}.webp`,
+      `${import.meta.env.BASE_URL}surroundings/${name}.webp`,
       () => {
         photo.ready = true
         if (!this.disposed) this.onChange()
