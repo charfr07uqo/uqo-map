@@ -13,6 +13,7 @@
     "dev:server": "node --watch server/index.ts",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.ts",
+    "mot-de-passe": "node server/index.ts mot-de-passe",
     "test": "node --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
