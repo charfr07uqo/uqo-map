@@ -27,6 +27,7 @@ export interface AppState {
   floor: FloorId
   spread: boolean
   sector: SectorId | null
+  satellite: boolean
   selected: string | null
   routing: boolean
   from: string | null
@@ -42,6 +43,7 @@ export type AppAction =
   | { type: 'floor'; floor: FloorId }
   | { type: 'dive'; floor: FloorId }
   | { type: 'spread' }
+  | { type: 'satellite' }
   | { type: 'sector'; sector: SectorId | null }
   | { type: 'select'; place: Place | null; focus?: boolean }
   | { type: 'route'; from?: string | null; to?: string | null }
@@ -52,7 +54,7 @@ export type AppAction =
   | { type: 'reset'; state: Partial<AppState> }
 
 export const INITIAL_STATE: AppState = {
-  lang: 'fr', view: '25d', floor: 'RDC', spread: true, sector: null, selected: null,
+  lang: 'fr', view: '25d', floor: 'RDC', spread: true, sector: null, satellite: false, selected: null,
   routing: false, from: null, to: null, stepFree: false, focus: null,
 }
 
@@ -68,6 +70,8 @@ function reducer(state: AppState, action: AppAction): AppState {
       return { ...state, floor: action.floor, view: '25d', focus: null }
     case 'spread':
       return { ...state, spread: !state.spread }
+    case 'satellite':
+      return { ...state, satellite: !state.satellite }
     case 'sector':
       return { ...state, sector: action.sector }
     case 'select': {

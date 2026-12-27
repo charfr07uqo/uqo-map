@@ -4,6 +4,7 @@ import type { SectorId } from '../../shared/types.ts'
 import { FLOOR_SHORT } from '../i18n/strings.ts'
 import type { ViewMode } from '../map/MapEngine.ts'
 import { SECTORS } from '../map/palette.ts'
+import { NORTH } from '../map/surroundings.ts'
 import { useApp } from '../state/AppContext.tsx'
 import { floorName } from '../utils/format.ts'
 import { Icon } from './Icon.tsx'
@@ -13,12 +14,17 @@ export function ViewSwitch() {
   const { state, dispatch, t } = useApp()
   const views: [ViewMode, string][] = [['2d', t.view2d], ['25d', t.view25d], ['3d', t.view3d]]
   return (
-    <div className="segmented" role="group" aria-label={t.view}>
-      {views.map(([view, label]) => (
-        <button key={view} type="button" aria-pressed={state.view === view} onClick={() => dispatch({ type: 'view', view })}>
-          {label}
-        </button>
-      ))}
+    <div className="views">
+      <button type="button" className="views__photo" aria-pressed={state.satellite} onClick={() => dispatch({ type: 'satellite' })}>
+        {t.satellite}
+      </button>
+      <div className="segmented" role="group" aria-label={t.view}>
+        {views.map(([view, label]) => (
+          <button key={view} type="button" aria-pressed={state.view === view} onClick={() => dispatch({ type: 'view', view })}>
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -59,7 +65,7 @@ export function ZoomControls({ map, yaw }: { map: RefObject<MapHandle | null>; y
       )}
       <div className="stack">
         <button type="button" aria-label={t.north} title={t.north} onClick={() => map.current?.resetNorth()}>
-          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `rotate(${-yaw}deg)` }}>
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: `rotate(${NORTH - yaw}deg)` }}>
             <path d="M12 2.500 16 12H8Z" fill="#E8462B" />
             <path d="M12 21.500 8 12h8Z" fill="#9FB1BB" />
           </svg>

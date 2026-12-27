@@ -66,8 +66,13 @@ class MeshBuilder {
 
 /** Polygone plat isolé (survol, sélection). */
 export function flatGeometry(rings: Ring[], y: number): BufferGeometry {
+  return flatAreas([rings], y)
+}
+
+/** Plusieurs zones plates réunies en une seule géométrie. */
+export function flatAreas(areas: Ring[][], y: number): BufferGeometry {
   const builder = new MeshBuilder()
-  builder.addCap(rings, y)
+  areas.forEach((rings) => builder.addCap(rings, y))
   return builder.build()
 }
 

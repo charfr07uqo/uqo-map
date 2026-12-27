@@ -84,7 +84,7 @@ export function MobileLayout() {
         <LangToggle />
       </header>
       <main className="stage">
-        <MapView ref={map} padding={padding} onYaw={setYaw} onPick={pick} />
+        <MapView ref={map} padding={padding} covered={settled} onYaw={setYaw} onPick={pick} />
         <div className="stage__view">
           <ViewSwitch />
         </div>

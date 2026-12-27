@@ -19,13 +19,15 @@ interface MapViewProps {
   padding: Padding
   textScale?: number
   heading?: number
+  /** Hauteur cachée au bas de la carte par un panneau, en pixels. */
+  covered?: number
   onYaw?: (degrees: number) => void
   onPick: (space: Space | null, floor: FloorId, p: Point) => void
   /** Position à marquer « Vous êtes ici » (borne en cours de placement comprise). */
   here?: MapState['here']
 }
 
-export function MapView({ ref, padding, textScale = 1, heading = 0, onYaw, onPick, here = null }: MapViewProps) {
+export function MapView({ ref, padding, textScale = 1, heading = 0, covered = 0, onYaw, onPick, here = null }: MapViewProps) {
   const { state, dispatch, campus, route, t } = useApp()
   const container = useRef<HTMLDivElement>(null)
   const engine = useRef<MapEngine | null>(null)
@@ -35,10 +37,10 @@ export function MapView({ ref, padding, textScale = 1, heading = 0, onYaw, onPic
 
   const mapState = useMemo<MapState>(
     () => ({
-      view: state.view, floor: state.floor, spread: state.spread, lang: state.lang, sector: state.sector,
+      view: state.view, floor: state.floor, spread: state.spread, lang: state.lang, sector: state.sector, satellite: state.satellite,
       selected: state.selected, route: route.route, here, padding: { left, right, top, bottom },
     }),
-    [state.view, state.floor, state.spread, state.lang, state.sector, state.selected, route.route, here, left, right, top, bottom],
+    [state.view, state.floor, state.spread, state.lang, state.sector, state.satellite, state.selected, route.route, here, left, right, top, bottom],
   )
   const latest = useRef(mapState)
 
@@ -92,7 +94,7 @@ export function MapView({ ref, padding, textScale = 1, heading = 0, onYaw, onPic
 
   return (
     <div ref={container} className="map" role="application" aria-label={t.map} tabIndex={0}>
-      {failed && <p className="map__error">{t.noWebgl}</p>}
+      {failed ? <p className="map__error">{t.noWebgl}</p> : <p className="map__credit" style={{ bottom: covered }}>{state.satellite ? `${t.creditPhoto} ${t.creditStreets}` : t.creditStreets}</p>}
     </div>
   )
 }

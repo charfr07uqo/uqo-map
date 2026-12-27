@@ -5,6 +5,7 @@
 import type { Amenity, Entrance, Space } from '../../shared/types.ts'
 import { ICONS, type IconName } from '../components/iconPaths.ts'
 import { COLORS } from './palette.ts'
+import type { StreetLabel } from './surroundings.ts'
 
 const FONT = 'Switzer, "Segoe UI", system-ui, sans-serif'
 const INK = '#14212A'
@@ -39,6 +40,11 @@ export interface LabelScene {
   /** Opacité des étiquettes d'étage (0 dans la vue du bâtiment entier). */
   detail: number
   markers: Marker[]
+  /** Noms de rue, projetés à la hauteur du sol. */
+  streets: StreetLabel[]
+  ground: (x: number, y: number) => [number, number] | null
+  /** Vrai sur la photo aérienne, où le texte doit être clair. */
+  photo: boolean
   tags: { text: string; short: string; x: number; y: number; active: boolean; opacity: number }[]
 }
 
@@ -302,6 +308,43 @@ export class LabelLayer {
     context.globalAlpha = 1
   }
 
+  /** Écrit les noms de rue le long de leur tracé, là où il reste de la place. */
+  private drawStreets(scene: LabelScene): void {
+    if (scene.scale > 14) return
+    const { context } = this
+    const size = Math.min(14, Math.max(11, 9.5 + scene.scale)) * scene.textScale
+    const font = `600 ${size}px ${FONT}`
+    const placed = new Map<string, [number, number][]>()
+    for (const [name, x, y, dx, dy, length] of scene.streets) {
+      const [at, ahead] = [scene.ground(x, y), scene.ground(x + dx * 12, y + dy * 12)]
+      if (!at || !ahead) continue
+      const [ex, ey] = [ahead[0] - at[0], ahead[1] - at[1]]
+      const width = this.measure(name, font)
+      if ((Math.hypot(ex, ey) / 12) * length < width * 1.1) continue
+      const others = placed.get(name) ?? []
+      if (others.some((p) => Math.hypot(p[0] - at[0], p[1] - at[1]) < 340 * scene.textScale)) continue
+      let angle = Math.atan2(ey, ex)
+      if (Math.abs(angle) > Math.PI / 2) angle -= Math.PI * Math.sign(angle)
+      const [w, h] = [(Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * size) / 2, (Math.abs(Math.sin(angle)) * width + Math.abs(Math.cos(angle)) * size) / 2]
+      if (at[0] - w < 0 || at[0] + w > scene.width || at[1] - h < 0 || at[1] + h > scene.height) continue
+      if (!this.reserve({ x0: at[0] - w - 4, y0: at[1] - h - 2, x1: at[0] + w + 4, y1: at[1] + h + 2 })) continue
+      placed.set(name, [...others, at])
+      context.save()
+      context.translate(...at)
+      context.rotate(angle)
+      context.font = font
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.lineJoin = 'round'
+      context.lineWidth = (scene.photo ? 3.5 : 3) * scene.textScale
+      context.strokeStyle = scene.photo ? 'rgb(12 24 32 / 0.8)' : 'rgb(251 252 252 / 0.9)'
+      context.strokeText(name, 0, 0)
+      context.fillStyle = scene.photo ? '#ffffff' : '#5B6F7B'
+      context.fillText(name, 0, 0)
+      context.restore()
+    }
+  }
+
   draw(scene: LabelScene): void {
     const { context } = this
     const k = scene.textScale
@@ -344,6 +387,7 @@ export class LabelLayer {
         }
       context.globalAlpha = 1
     }
+    this.drawStreets(scene)
     scene.tags.forEach((tag) => this.drawTag(tag, k))
     scene.markers.forEach((marker) => this.drawMarker(marker, scene))
   }

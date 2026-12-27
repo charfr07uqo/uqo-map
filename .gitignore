@@ -27,6 +27,7 @@ dist-ssr
 # Pipeline de cartographie : caches recalculables
 __pycache__
 pipeline/intermediate/vectors.pkl
+pipeline/work/
 
 # Données propres à chaque serveur (modifications, mot de passe haché)
 /data

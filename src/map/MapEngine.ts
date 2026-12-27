@@ -17,6 +17,7 @@ import type { Route } from '../utils/routing.ts'
 import { FloorModel, flatGeometry, prismGeometry, WALL_HEIGHT } from './floorModel.ts'
 import { LabelLayer, type LabelScene, type Marker } from './labels.ts'
 import { COLORS } from './palette.ts'
+import { Surroundings, type SurroundingsData } from './surroundings.ts'
 
 export type ViewMode = '2d' | '25d' | '3d'
 
@@ -35,6 +36,8 @@ export interface MapState {
   spread: boolean
   lang: 'fr' | 'en'
   sector: SectorId | null
+  /** Photo aérienne sous le bâtiment, au lieu des rues dessinées. */
+  satellite: boolean
   selected: string | null
   route: Route | null
   /** Position « Vous êtes ici » d'une borne. */
@@ -71,6 +74,8 @@ interface CameraState {
   bottom: number
   wall: number
   gap: number
+  /** Hauteur du sol autour du bâtiment. */
+  ground: number
 }
 
 const FOV = 30
@@ -82,6 +87,11 @@ const GAP_REAL = 4.4
 const MIN_DISTANCE = 16
 const TAP_DISTANCE = 9
 const ROUTE_Y = 0.35
+/** Limites du déplacement autour du pavillon, en mètres. */
+const REACH = { x: 330, z: 330 }
+/** Au-delà de cette distance du bâtiment, zoomer ne ramène plus vers lui. */
+const PULL = 35
+const clamp = (value: number, limit: number): number => Math.min(Math.max(value, -limit), limit)
 
 export class MapEngine {
   private readonly container: HTMLElement
@@ -122,6 +132,8 @@ export class MapEngine {
   private landing: Point | null = null
   /** Gaines d'ascenseur et cages d'escalier reliant les étages en 3D. */
   private readonly shafts = new Group()
+  /** Chargés après le plan, pour ne pas retarder son affichage. */
+  private surroundings: Surroundings | null = null
 
   constructor(container: HTMLElement, campus: CampusMap, state: MapState, options: MapOptions, events: MapEvents) {
     this.container = container
@@ -154,7 +166,7 @@ export class MapEngine {
     this.buildShafts()
     const start: CameraState = {
       x: 0, y: 0, z: 0, zoom: Math.log(300), pitch: PITCH[state.view], yaw: -options.heading * DEG,
-      ...state.padding, wall: state.view === '2d' ? 0 : 1, gap: state.spread ? GAP_SPREAD : GAP_REAL,
+      ...state.padding, wall: state.view === '2d' ? 0 : 1, gap: state.spread ? GAP_SPREAD : GAP_REAL, ground: 0,
     }
     this.current = { ...start }
     this.goal = { ...start }
@@ -172,6 +184,7 @@ export class MapEngine {
     this.resize()
     this.applyState(null)
     this.home(true)
+    void this.loadSurroundings()
     void document.fonts?.ready.then(() => {
       this.labels.resetMetrics()
       this.invalidate()
@@ -268,6 +281,7 @@ export class MapEngine {
     this.models.forEach((model) => model.dispose())
     this.clearRoute()
     for (const line of this.shafts.children as LineSegments[]) line.geometry.dispose()
+    this.surroundings?.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
     this.canvas.remove()
@@ -283,6 +297,20 @@ export class MapEngine {
       model.spaces.sort((a, b) => (b.label ? b.area * 3 : b.area) - (a.label ? a.area * 3 : a.area))
       this.scene.add(model.group)
     })
+  }
+
+  private async loadSurroundings(): Promise<void> {
+    try {
+      const { default: data } = await import('../data/surroundings.json')
+      if (this.disposed) return
+      this.surroundings = new Surroundings(data as unknown as SurroundingsData, this.renderer.capabilities.getMaxAnisotropy(), () => this.invalidate())
+      this.surroundings.setSatellite(this.state.satellite)
+      this.scene.add(this.surroundings.group)
+      this.invalidate()
+    } catch (error) {
+      // la carte reste complète sans ses alentours
+      console.warn(error)
+    }
   }
 
   private buildShafts(): void {
@@ -317,6 +345,9 @@ export class MapEngine {
     goal.gap = state.view === '3d' && !state.spread ? GAP_REAL : GAP_SPREAD
     goal.wall = state.view === '2d' ? 0 : 1
     if (state.view !== '3d') goal.y = this.level * goal.gap
+    // sous l'étage affiché, ou sous le plus bas quand tous sont visibles
+    goal.ground = (state.view === '3d' ? Math.min(...this.models.map((model) => model.floor.level)) : this.level) * goal.gap
+    this.surroundings?.setSatellite(state.satellite)
     if (before && before.view !== state.view) {
       goal.pitch = PITCH[state.view]
       if (before.view === '3d' && this.landing) this.land(this.landing)
@@ -359,7 +390,7 @@ export class MapEngine {
   }
 
   private setZoom(zoom: number): void {
-    this.goal.zoom = Math.min(Math.max(zoom, Math.log(MIN_DISTANCE)), Math.log(this.fitDistance * 1.35))
+    this.goal.zoom = Math.min(Math.max(zoom, Math.log(MIN_DISTANCE)), Math.log(this.fitDistance * (this.state.view === '3d' ? 2.2 : 3)))
   }
 
   // --- Sélection et survol ---------------------------------------------------
@@ -502,6 +533,11 @@ export class MapEngine {
     this.highlight.visible = state.view === '3d' || highlightLevel === this.level
     this.hoverGroup.position.y = this.level * current.gap
 
+    if (this.surroundings) {
+      this.surroundings.group.position.y = current.ground
+      if (this.surroundings.step(ease(4))) moving = true
+    }
+
     // hauteur des sommets exprimée en étages : l'échelle verticale suit l'écartement
     this.shafts.scale.y = current.gap
     for (const line of this.shafts.children as LineSegments<BufferGeometry, LineBasicMaterial>[]) {
@@ -546,7 +582,7 @@ export class MapEngine {
     const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
     camera.position.set(current.x, current.y, current.z).addScaledVector(forward, -distance)
     camera.near = Math.max(distance * 0.05, 0.5)
-    camera.far = distance * 3 + 500
+    camera.far = distance * 3 + 1500
     // le centre visé tombe au milieu de la zone libre de panneaux
     camera.setViewOffset(this.width, this.height, (current.right - current.left) / 2, (current.bottom - current.top) / 2, this.width, this.height)
     camera.updateMatrixWorld()
@@ -626,6 +662,12 @@ export class MapEngine {
       detail: single ? Math.min(model.opacity, 1) : 0,
       markers,
       tags,
+      streets: this.surroundings?.streets ?? [],
+      photo: this.surroundings?.isPhoto ?? false,
+      ground: (px, pz) => {
+        const [sx, sy] = this.toScreen(px, current.ground, pz)
+        return sx > -40 && sx < this.width + 40 && sy > 0 && sy < this.height && Math.hypot(px, pz) < 640 ? [sx, sy] : null
+      },
     })
   }
 
@@ -679,8 +721,8 @@ export class MapEngine {
     const { goal, current } = this
     const [dx, dz] = [a.x - b.x, a.z - b.z]
     this.velocity = { x: dx, z: dz }
-    goal.x = Math.min(Math.max(goal.x + dx, -110), 110)
-    goal.z = Math.min(Math.max(goal.z + dz, -85), 85)
+    goal.x = clamp(goal.x + dx, REACH.x)
+    goal.z = clamp(goal.z + dz, REACH.z)
     current.x = goal.x
     current.z = goal.z
     this.placeCamera()
@@ -699,12 +741,13 @@ export class MapEngine {
     const ratio = Math.exp(goal.zoom - before)
     const anchor = this.panPoint(x, y)
     if (anchor && ratio < 1 && this.state.view !== '3d') {
-      // s'approcher d'un vide mène au bâtiment, pas nulle part
-      ;[anchor.x, anchor.z] = this.nearestInside(this.model(this.state.floor), [anchor.x, anchor.z])
+      // s'approcher d'un vide tout près du bâtiment y mène ; plus loin, on visite les rues
+      const inside = this.nearestInside(this.model(this.state.floor), [anchor.x, anchor.z])
+      if (Math.hypot(inside[0] - anchor.x, inside[1] - anchor.z) < PULL) [anchor.x, anchor.z] = inside
     }
     if (anchor && ratio !== 1) {
-      goal.x = Math.min(Math.max(anchor.x + (goal.x - anchor.x) * ratio, -110), 110)
-      goal.z = Math.min(Math.max(anchor.z + (goal.z - anchor.z) * ratio, -85), 85)
+      goal.x = clamp(anchor.x + (goal.x - anchor.x) * ratio, REACH.x)
+      goal.z = clamp(anchor.z + (goal.z - anchor.z) * ratio, REACH.z)
     }
   }
 
@@ -813,8 +856,8 @@ export class MapEngine {
     if (tap && !tap.moved && performance.now() - tap.time < 600) this.onTap(tap.x, tap.y)
     else if (tap?.moved) {
       // légère inertie au lâcher
-      this.goal.x = Math.min(Math.max(this.goal.x + this.velocity.x * 5, -110), 110)
-      this.goal.z = Math.min(Math.max(this.goal.z + this.velocity.z * 5, -85), 85)
+      this.goal.x = clamp(this.goal.x + this.velocity.x * 5, REACH.x)
+      this.goal.z = clamp(this.goal.z + this.velocity.z * 5, REACH.z)
     }
     this.invalidate()
   }

@@ -38,6 +38,10 @@ export const COLORS = {
   locked: '#B07A00',
   restricted: '#F1E7CF',
   dimmed: '#EDF1F3',
+  /** Alentours dessinés. */
+  road: '#FBFCFC',
+  neighbour: '#CFD9DE',
+  river: '#B5D3E0',
   route: '#E8462B',
   routeCasing: '#FFFFFF',
   selection: '#005477',

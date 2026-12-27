@@ -177,6 +177,42 @@ button:disabled {
   outline-offset: -4px;
 }
 
+.map__credit {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  padding: 1px 6px;
+  border-top-left-radius: 4px;
+  background: rgb(255 255 255 / 0.75);
+  font-size: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.views {
+  display: flex;
+  gap: 8px;
+}
+
+.views__photo {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--lift);
+  font-weight: 600;
+}
+
+.views__photo:hover {
+  background: var(--blue-soft);
+}
+
+.views__photo[aria-pressed='true'] {
+  background: var(--blue);
+  color: #fff;
+}
+
 .map__error {
   max-width: 34em;
   margin: 20vh auto 0;
