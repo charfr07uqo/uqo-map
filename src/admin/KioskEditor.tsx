@@ -104,10 +104,10 @@ export function KioskEditor({ draft, onDraft, onSaved, onError }: KioskEditorPro
       </label>
       <p className={draft.p ? 'placed' : 'placed placed--missing'}>
         <Icon name="pin" />
-        {draft.p && draft.floor ? `${t.kioskPlaced}: ${floorName(campus, draft.floor, state.lang)}` : t.kioskPosition}
+        {draft.p && draft.floor ? `${t.kioskPlaced}${t.colon}${floorName(campus, draft.floor, state.lang)}` : t.kioskPosition}
       </p>
       <label>
-        {t.kioskHeading}: {draft.heading}°
+        {`${t.kioskHeading}${t.colon}${draft.heading}°`}
         <span className="heading">
           <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true" style={{ transform: `rotate(${draft.heading}deg)` }}>
             <path d="M12 2l6 18-6-4-6 4z" fill="#006085" />

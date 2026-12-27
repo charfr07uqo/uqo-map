@@ -11,6 +11,8 @@ const INK = '#14212A'
 
 export interface Marker {
   kind: 'start' | 'end' | 'here'
+  /** Texte affiché au-dessus du repère. */
+  text?: string
   x: number
   y: number
 }
@@ -212,6 +214,25 @@ export class LabelLayer {
     context.fillText(number, x, y + size * 0.03)
   }
 
+  /** Étiquette pleine pointant vers un repère. */
+  private drawFlag(x: number, y: number, text: string, k: number): void {
+    const { context } = this
+    context.font = `650 ${13 * k}px Switzer, sans-serif`
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    const width = context.measureText(text).width + 18 * k
+    const height = 24 * k
+    context.fillStyle = COLORS.selection
+    context.beginPath()
+    context.roundRect(x - width / 2, y - height, width, height, 5 * k)
+    context.moveTo(x - 6 * k, y - 0.5)
+    context.lineTo(x, y + 6 * k)
+    context.lineTo(x + 6 * k, y - 0.5)
+    context.fill()
+    context.fillStyle = '#fff'
+    context.fillText(text, x, y - height / 2)
+  }
+
   private drawMarker(marker: Marker, scene: LabelScene): void {
     const { context } = this
     const k = scene.textScale
@@ -232,6 +253,7 @@ export class LabelLayer {
       context.arc(x, y, 6 * k, 0, Math.PI * 2)
       context.fillStyle = COLORS.selection
       context.fill()
+      if (marker.text) this.drawFlag(x, y - 16 * k, marker.text, k)
       return
     }
     const r = 12 * k

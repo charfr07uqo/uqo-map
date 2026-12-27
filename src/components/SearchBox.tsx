@@ -22,7 +22,10 @@ interface SearchBoxProps {
 export function ResultList({ query, results, active = -1, listId, onSelect }: { query: string; results: Place[]; active?: number; listId?: string; onSelect: (place: Place) => void }) {
   const { t } = useApp()
   const list = useRef<HTMLUListElement>(null)
-  useEffect(() => list.current?.children[active]?.scrollIntoView({ block: 'nearest' }), [active])
+  useEffect(() => {
+    // accolades requises : scrollIntoView renvoie une promesse dans les navigateurs récents
+    void list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active])
   if (!results.length)
     return (
       <div className="empty">

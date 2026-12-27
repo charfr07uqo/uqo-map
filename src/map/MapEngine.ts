@@ -38,7 +38,7 @@ export interface MapState {
   selected: string | null
   route: Route | null
   /** Position « Vous êtes ici » d'une borne. */
-  here: { floor: FloorId; p: Point } | null
+  here: { floor: FloorId; p: Point; text?: string } | null
   padding: Padding
 }
 
@@ -118,6 +118,8 @@ export class MapEngine {
   private routeLines: { line: Line2; material: LineMaterial; level: number; toLevel?: number; points?: [Point, Point]; dashed: boolean }[] = []
   private tagBoxes: { x: number; y: number; floor: FloorId }[] = []
   private surfaced = 0
+  /** Point visé au moment de plonger dans un étage. */
+  private landing: Point | null = null
   /** Gaines d'ascenseur et cages d'escalier reliant les étages en 3D. */
   private readonly shafts = new Group()
 
@@ -190,12 +192,16 @@ export class MapEngine {
   setCampus(campus: CampusMap): void {
     if (campus === this.campus) return
     this.campus = campus
+    const opacities = this.models.map((model) => model.opacity)
     this.models.forEach((model) => {
       this.scene.remove(model.group)
       model.dispose()
     })
     this.buildModels()
-    this.models.forEach((model) => model.paint(this.state.sector))
+    this.models.forEach((model, i) => {
+      model.paint(this.state.sector)
+      model.setOpacity(opacities[i])
+    })
     this.applySelection()
     this.invalidate()
   }
@@ -313,7 +319,9 @@ export class MapEngine {
     if (state.view !== '3d') goal.y = this.level * goal.gap
     if (before && before.view !== state.view) {
       goal.pitch = PITCH[state.view]
-      if (state.view === '3d' || before.view === '3d') this.home()
+      if (before.view === '3d' && this.landing) this.land(this.landing)
+      else if (state.view === '3d' || before.view === '3d') this.home()
+      this.landing = null
     } else if (before && state.view === '3d' && before.spread !== state.spread) this.home()
   }
 
@@ -561,10 +569,10 @@ export class MapEngine {
     const single = state.view !== '3d'
     const levelY = (id: FloorId) => campus.floors.get(id)!.level * current.gap
     const markers: Marker[] = []
-    const mark = (kind: Marker['kind'], floor: FloorId, p: Point) => {
+    const mark = (kind: Marker['kind'], floor: FloorId, p: Point, text?: string) => {
       if (single && floor !== state.floor) return
       const [sx, sy] = this.toScreen(p[0], levelY(floor) + ROUTE_Y, p[1])
-      markers.push({ kind, x: sx, y: sy })
+      markers.push({ kind, x: sx, y: sy, text })
     }
     const tags: LabelScene['tags'] = []
     const { route } = state
@@ -583,7 +591,7 @@ export class MapEngine {
           }
         }
     }
-    if (state.here) mark('here', state.here.floor, state.here.p)
+    if (state.here) mark('here', state.here.floor, state.here.p, state.here.text)
 
     this.tagBoxes = []
     if (!single)
@@ -690,6 +698,10 @@ export class MapEngine {
     this.setZoom(goal.zoom - Math.log(factor))
     const ratio = Math.exp(goal.zoom - before)
     const anchor = this.panPoint(x, y)
+    if (anchor && ratio < 1 && this.state.view !== '3d') {
+      // s'approcher d'un vide mène au bâtiment, pas nulle part
+      ;[anchor.x, anchor.z] = this.nearestInside(this.model(this.state.floor), [anchor.x, anchor.z])
+    }
     if (anchor && ratio !== 1) {
       goal.x = Math.min(Math.max(anchor.x + (goal.x - anchor.x) * ratio, -110), 110)
       goal.z = Math.min(Math.max(anchor.z + (goal.z - anchor.z) * ratio, -85), 85)
@@ -700,7 +712,32 @@ export class MapEngine {
   private maybeDive(x = this.width / 2, y = this.height / 2): void {
     if (this.state.view !== '3d' || this.goal.zoom > Math.log(this.fitDistance * 0.52) || performance.now() - this.surfaced < 700) return
     this.surfaced = performance.now()
-    this.events.onDive(this.floorAt(x, y) ?? this.state.floor)
+    const floor = this.floorAt(x, y) ?? this.state.floor
+    const p = this.groundAt(x, y, this.model(floor).floor.level)
+    this.landing = p && this.nearestInside(this.model(floor), [p.x, p.z])
+    this.events.onDive(floor)
+  }
+
+  /** Cadre les environs du point visé, après une plongée. */
+  private land([x, z]: Point): void {
+    const radius = 34
+    this.home()
+    const overview = this.fitDistance
+    this.fit([x - radius, z - radius, x + radius, z + radius], false)
+    this.fitDistance = overview
+  }
+
+  /** Le point lui-même s'il est sur l'étage, sinon le point du contour le plus proche. */
+  private nearestInside({ floor }: FloorModel, p: Point): Point {
+    if (floor.outline.some((rings) => insideRings(p, rings))) return p
+    let best: Point = p
+    let shortest = Infinity
+    for (const [ring] of floor.outline)
+      for (let i = 0; i < ring.length; i += 2) {
+        const gap = Math.hypot(ring[i] - p[0], ring[i + 1] - p[1])
+        if (gap < shortest) [best, shortest] = [[ring[i], ring[i + 1]], gap]
+      }
+    return best
   }
 
   /** En 2.5D, s'éloigner au-delà de l'étage ramène au bâtiment entier. */

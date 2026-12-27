@@ -14,9 +14,9 @@ export function Steps({ route, onShow }: { route: RouteInfo; onShow?: () => void
   const label = (step: Direction): string => {
     switch (step.kind) {
       case 'start':
-        return route.from ? `${t.start}\u00a0: ${placeLine(route.from, lang)}` : t.start
+        return route.from ? `${t.start}${t.colon}${placeLine(route.from, lang)}` : t.start
       case 'arrive':
-        return route.to ? `${t.arrive}\u00a0: ${placeLine(route.to, lang)}` : t.arrive
+        return route.to ? `${t.arrive}${t.colon}${placeLine(route.to, lang)}` : t.arrive
       case 'left':
         return t.turnLeft
       case 'right':
@@ -27,8 +27,6 @@ export function Steps({ route, onShow }: { route: RouteInfo; onShow?: () => void
       }
     }
   }
-  // l'espace insécable avant les deux-points n'existe pas en anglais
-  const typography = (text: string) => (lang === 'en' ? text.replace('\u00a0:', ':') : text)
 
   return (
     <ol className="steps">
@@ -46,8 +44,8 @@ export function Steps({ route, onShow }: { route: RouteInfo; onShow?: () => void
               <Icon name={ICON[step.kind]} />
             </span>
             <span className="step__text">
-              <span className="step__label">{typography(label(step))}</span>
-              {step.near && <span className="step__hint">{typography(`${t.landmark}\u00a0: ${placeLine(step.near, lang)}`)}</span>}
+              <span className="step__label">{label(step)}</span>
+              {step.near && <span className="step__hint">{`${t.landmark}${t.colon}${placeLine(step.near, lang)}`}</span>}
               {step.distance >= 2 && step.kind !== 'arrive' && <span className="step__hint">{t.then(formatDistance(step.distance))}</span>}
             </span>
           </button>

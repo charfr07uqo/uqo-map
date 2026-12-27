@@ -36,7 +36,7 @@ export function MobileLayout() {
 
   // la hauteur du panneau suit ce qu'il contient
   useEffect(() => {
-    if (state.routing) setSnap(route.ready ? 'half' : 'full')
+    if (state.routing) setSnap('half')
     else setSnap(state.selected ? 'half' : 'peek')
   }, [state.routing, route.ready, state.selected])
 

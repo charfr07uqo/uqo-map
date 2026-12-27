@@ -90,6 +90,7 @@ export class FloorModel {
   readonly spaces: Space[]
   readonly group = new Group()
   readonly walls = new Group()
+  private readonly basins: { sector: string; material: MeshLambertMaterial }[] = []
   readonly bounds: [number, number, number, number]
   opacity = 1
   private readonly ranges: { space: Space; start: number; count: number }[] = []
@@ -146,7 +147,11 @@ export class FloorModel {
     this.group.add(side, top, planMesh, ...details, this.walls)
 
     for (const space of spaces)
-      if (space.water) this.group.add(new Mesh(flatGeometry([space.water], 0.07), lambert(COLORS.water)))
+      if (space.water) {
+        const material = lambert(COLORS.water)
+        this.group.add(new Mesh(flatGeometry([space.water], 0.07), material))
+        this.basins.push({ sector: space.sector, material })
+      }
 
     const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity]
     for (const [ring] of floor.outline)
@@ -172,6 +177,7 @@ export class FloorModel {
       for (let i = start; i < start + count; i++) this.colors.setXYZ(i, color.r, color.g, color.b)
     }
     this.colors.needsUpdate = true
+    for (const { sector, material } of this.basins) material.color.set(highlighted && sector !== highlighted ? COLORS.slabSide : COLORS.water)
   }
 
   setOpacity(value: number): void {

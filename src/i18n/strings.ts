@@ -78,6 +78,8 @@ const fr = {
   then: (m: string) => `puis ${m} tout droit`,
   minutes: (n: number) => `${n} min`,
   // borne
+  /** Deux-points, précédé d'une espace insécable en français. */
+  colon: '\u00a0: ',
   here: 'Vous êtes ici',
   touchToSearch: 'Touchez pour chercher un local',
   continueOnPhone: 'Continuer sur votre téléphone',
@@ -215,6 +217,7 @@ const en: Strings = {
   landmark: 'Landmark',
   then: (m) => `then ${m} straight ahead`,
   minutes: (n) => `${n} min`,
+  colon: ': ',
   here: 'You are here',
   touchToSearch: 'Touch to search for a room',
   continueOnPhone: 'Continue on your phone',

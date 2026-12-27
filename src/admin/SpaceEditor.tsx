@@ -67,7 +67,9 @@ export function SpaceEditor({ original, change, onSaved, onError, onClose }: Spa
       <p className="form__title">
         <SectorBadge sector={original.sector} />
         <span>
-          {t.planCode}: <strong>{original.code ?? t.unnamed}</strong>, {floorName(campus, original.floor, state.lang, true)}
+          {t.planCode}
+          {t.colon}
+          <strong>{original.code ?? t.unnamed}</strong>, {floorName(campus, original.floor, state.lang, true)}
         </span>
       </p>
       <label>

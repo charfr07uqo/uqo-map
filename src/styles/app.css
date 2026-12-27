@@ -455,6 +455,7 @@ button:disabled {
 
 .search__field {
   display: flex;
+  flex: none;
   align-items: center;
   height: 50px;
   padding-left: 14px;
@@ -848,7 +849,7 @@ button:disabled {
 .sheet__content {
   flex: 1;
   min-height: 0;
-  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+  padding: 5px 16px calc(16px + env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -944,6 +945,11 @@ button:disabled {
 .kiosk .floors__visited::after {
   width: 0.65em;
   height: 0.65em;
+}
+
+.kiosk .stack svg:not(.icon) {
+  width: 2em;
+  height: 2em;
 }
 
 .kiosk .legend button {
