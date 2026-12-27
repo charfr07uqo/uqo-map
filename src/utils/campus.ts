@@ -3,6 +3,7 @@
  * plans avec les modifications de l'administration et indexe les lieux.
  */
 import type { Building, Floor, FloorId, Kiosk, Overrides, Space } from '../../shared/types.ts'
+import { applyLayouts } from './layout.ts'
 import type { Place } from './search.ts'
 
 export interface CampusMap {
@@ -39,12 +40,13 @@ export function nearestNode(building: Building, floor: FloorId, p: [number, numb
 /**
  * Applique les modifications de l'administration au bâtiment.
  *
- * @param building Bâtiment tiré des plans.
+ * @param plans Bâtiment tiré des plans.
  * @param overrides Modifications enregistrées sur le serveur.
  * @returns Carte prête à afficher et à chercher ; les locaux masqués n'ont plus de lieu.
  * @example buildCampus(building, overrides).places.get("RDC:B-0250")?.name?.fr // "Gymnase"
  */
-export function buildCampus(building: Building, overrides: Overrides): CampusMap {
+export function buildCampus(plans: Building, overrides: Overrides): CampusMap {
+  const building = applyLayouts(plans, overrides.layouts)
   const spaces = new Map<string, Space>()
   const places = new Map<string, Place>()
   for (const original of building.spaces) {

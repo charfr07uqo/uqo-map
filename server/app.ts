@@ -6,9 +6,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Auth as AuthType } from './auth.ts'
 import { Auth } from './auth.ts'
 import type { StaticFiles } from './static.ts'
-import { ValidationError, type Store } from './store.ts'
+import { ConflictError, ValidationError, type Store } from './store.ts'
 
 const MAX_BODY = 16 * 1024
+/** Un étage entier redessiné tient largement dans cette limite. */
+const MAX_LAYOUT = 1024 * 1024
 const HEARTBEAT = 25_000
 
 class HttpError extends Error {
@@ -27,13 +29,13 @@ export interface AppOptions {
   trustProxy?: boolean
 }
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
+async function readJson(request: IncomingMessage, limit = MAX_BODY): Promise<unknown> {
   if (!/^application\/json\b/i.test(request.headers['content-type'] ?? '')) throw new HttpError(415, 'json_required')
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length
-    if (size > MAX_BODY) throw new HttpError(413, 'body_too_large')
+    if (size > limit) throw new HttpError(413, 'body_too_large')
     chunks.push(chunk)
   }
   try {
@@ -100,7 +102,7 @@ export function createApp({ store, auth, files, trustProxy = false }: AppOptions
     }
 
     if (!auth.isValid(sessionToken(request))) throw new HttpError(401, 'login_required')
-    const [, kind, rawId] = /^\/(spaces|kiosks)\/([^/]+)$/.exec(path) ?? []
+    const [, kind, rawId] = /^\/(spaces|kiosks|layouts)\/([^/]+)$/.exec(path) ?? []
     if (!kind) throw new HttpError(404, 'not_found')
     let id: string
     try {
@@ -108,11 +110,12 @@ export function createApp({ store, auth, files, trustProxy = false }: AppOptions
     } catch {
       throw new HttpError(400, 'id_invalid')
     }
+    if (method === 'PUT' && kind === 'layouts') return json(response, 200, await store.setLayout(id, await readJson(request, MAX_LAYOUT)))
     if (method === 'PUT') {
       const body = await readJson(request)
       return json(response, 200, await (kind === 'spaces' ? store.setSpace(id, body) : store.setKiosk(id, body)))
     }
-    if (method === 'DELETE') return json(response, 200, await (kind === 'spaces' ? store.resetSpace(id) : store.removeKiosk(id)))
+    if (method === 'DELETE' && kind !== 'layouts') return json(response, 200, await (kind === 'spaces' ? store.resetSpace(id) : store.removeKiosk(id)))
     throw new HttpError(405, 'method_not_allowed')
   }
 
@@ -136,7 +139,7 @@ export function createApp({ store, auth, files, trustProxy = false }: AppOptions
       return files.serve(request, response, pathname)
     }
     handle().catch((error: unknown) => {
-      const status = error instanceof HttpError ? error.status : error instanceof ValidationError ? 400 : 500
+      const status = error instanceof HttpError ? error.status : error instanceof ValidationError ? 400 : error instanceof ConflictError ? 409 : 500
       if (status === 500) console.error(error)
       if (response.headersSent) return void response.end()
       json(response, status, { error: status === 500 ? 'server_error' : (error as Error).message })

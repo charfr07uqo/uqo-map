@@ -1,16 +1,28 @@
 /**
- * Conserve les modifications de l'administration (noms, libellés, bornes) dans
- * un fichier JSON. Chaque écriture est validée puis remplacée d'un seul coup,
+ * Conserve les modifications de l'administration (noms, bornes, plan) dans un
+ * fichier JSON. Chaque écriture est validée puis remplacée d'un seul coup,
  * pour qu'une panne ne laisse jamais un fichier à moitié écrit.
  */
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { EMPTY_OVERRIDES, type Bilingual, type Building, type Kiosk, type Overrides, type SpaceOverride } from '../shared/types.ts'
+import { isSimpleRing } from '../shared/shape.ts'
+import {
+  doorKey, EMPTY_LAYOUT, EMPTY_OVERRIDES, type Bilingual, type Building, type Door, type FloorId, type FloorLayout, type Kiosk, type Overrides, type Ring,
+  type Space, type SpaceOverride, type SpaceShape,
+} from '../shared/types.ts'
 
 /** Saisie refusée ; le message est un code traduit par l'interface. */
 export class ValidationError extends Error {}
 
+/** Quelqu'un d'autre a enregistré entre-temps. */
+export class ConflictError extends Error {}
+
 type Json = Record<string, unknown>
+
+const KINDS = ['room', 'corridor', 'washroom', 'stair', 'elevator']
+const SECTORS = ['', 'A', 'B', 'C', 'D', 'E', 'F', 'R']
+/** Les cages d'escalier et d'ascenseur relient les étages : leur nature ne change pas. */
+const isFixed = (kind: string): boolean => kind === 'stair' || kind === 'elevator'
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -22,10 +34,21 @@ function text(value: unknown, field: string, max: number): string {
   return clean
 }
 
+function list(value: unknown, max: number): unknown[] {
+  if (!Array.isArray(value) || value.length > max) throw new ValidationError('layout_invalid')
+  return value
+}
+
+/** Coordonnée en mètres, arrondie au millimètre. */
+function metres(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 500) throw new ValidationError('layout_invalid')
+  return Math.round(value * 1000) / 1000
+}
+
 export class Store {
   private readonly file: string
   private readonly building: Building
-  private readonly spaceIds: Set<string>
+  private readonly planSpaces: Map<string, Space>
   private data: Overrides = structuredClone(EMPTY_OVERRIDES)
   private queue: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<(revision: number) => void>()
@@ -33,7 +56,7 @@ export class Store {
   constructor(file: string, building: Building) {
     this.file = file
     this.building = building
-    this.spaceIds = new Set(building.spaces.map((space) => space.id))
+    this.planSpaces = new Map(building.spaces.map((space) => [space.id, space]))
   }
 
   /** Lit le fichier au démarrage ; un fichier absent donne une carte sans modification. */
@@ -46,7 +69,7 @@ export class Store {
       throw error
     }
     const parsed = JSON.parse(raw) as Overrides
-    this.data = { revision: parsed.revision ?? 0, spaces: parsed.spaces ?? {}, kiosks: parsed.kiosks ?? [] }
+    this.data = { revision: parsed.revision ?? 0, spaces: parsed.spaces ?? {}, kiosks: parsed.kiosks ?? [], layouts: parsed.layouts ?? {} }
   }
 
   get overrides(): Overrides {
@@ -58,8 +81,13 @@ export class Store {
     return () => this.listeners.delete(listener)
   }
 
+  /** Local du plan, ou ajouté dans l'éditeur. */
+  private knows(id: string): boolean {
+    return this.planSpaces.has(id) || Object.values(this.data.layouts).some((layout) => Object.hasOwn(layout.spaces, id))
+  }
+
   setSpace(id: string, input: unknown): Promise<Overrides> {
-    if (!this.spaceIds.has(id)) throw new ValidationError('space_unknown')
+    if (!this.knows(id)) throw new ValidationError('space_unknown')
     const change = this.parseSpace(input)
     return this.commit((data) => {
       if (Object.keys(change).length) data.spaces[id] = change
@@ -68,7 +96,7 @@ export class Store {
   }
 
   resetSpace(id: string): Promise<Overrides> {
-    if (!this.spaceIds.has(id)) throw new ValidationError('space_unknown')
+    if (!this.knows(id)) throw new ValidationError('space_unknown')
     return this.commit((data) => void delete data.spaces[id])
   }
 
@@ -84,6 +112,66 @@ export class Store {
 
   removeKiosk(id: string): Promise<Overrides> {
     return this.commit((data) => void (data.kiosks = data.kiosks.filter((item) => item.id !== id)))
+  }
+
+  /** Remplace le plan modifié d'un étage ; refusé si la version de départ n'est plus la dernière. */
+  setLayout(floor: string, input: unknown): Promise<Overrides> {
+    const id = this.floorId(floor)
+    const layout = this.parseLayout(id, input)
+    return this.commit((data) => {
+      const current = data.layouts[id]?.version ?? 0
+      if (layout.version !== current) throw new ConflictError('layout_conflict')
+      data.layouts[id] = { ...layout, version: current + 1 }
+      // noms donnés à des locaux ajoutés puis supprimés
+      for (const key of Object.keys(data.spaces)) if (key.startsWith(`${id}:`) && !this.planSpaces.has(key) && !Object.hasOwn(layout.spaces, key)) delete data.spaces[key]
+    })
+  }
+
+  private floorId(value: string): FloorId {
+    const floor = this.building.floors.find((item) => item.id === value)
+    if (!floor) throw new ValidationError('floor_unknown')
+    return floor.id
+  }
+
+  private parseLayout(floor: FloorId, input: unknown): FloorLayout {
+    if (!isObject(input) || !isObject(input.spaces) || !Number.isInteger(input.version)) throw new ValidationError('layout_invalid')
+    const out: FloorLayout = { ...structuredClone(EMPTY_LAYOUT), version: input.version as number }
+    const shapes = Object.entries(input.spaces)
+    if (shapes.length > 1000) throw new ValidationError('layout_invalid')
+    for (const [id, shape] of shapes) {
+      const original = this.planSpaces.get(id)
+      if (original ? original.floor !== floor : !new RegExp(`^${floor}:n[1-9]\\d{0,4}$`).test(id)) throw new ValidationError('space_unknown')
+      out.spaces[id] = this.parseShape(shape, original)
+    }
+    out.removed = list(input.removed, 1000).map((id) => {
+      const original = typeof id === 'string' ? this.planSpaces.get(id) : undefined
+      if (!original || original.floor !== floor || isFixed(original.kind) || Object.hasOwn(out.spaces, original.id)) throw new ValidationError('layout_invalid')
+      return original.id
+    })
+    out.addedDoors = list(input.addedDoors, 1000).map((door): Door => {
+      const [a, b, c, d, outside] = list(door, 5).map(metres)
+      const width = Math.hypot(c - a, d - b)
+      if (!(width > 0.4 && width < 10) || (outside !== 0 && outside !== 1)) throw new ValidationError('layout_invalid')
+      return [a, b, c, d, outside]
+    })
+    const doors = new Set(this.building.floors.find((item) => item.id === floor)!.doors.map(doorKey))
+    out.removedDoors = list(input.removedDoors, 2000).map((key) => {
+      if (typeof key !== 'string' || !doors.has(key)) throw new ValidationError('layout_invalid')
+      return key
+    })
+    return out
+  }
+
+  private parseShape(input: unknown, original: Space | undefined): SpaceShape {
+    if (!isObject(input)) throw new ValidationError('layout_invalid')
+    const rings = list(input.rings, 30).map((ring): Ring => list(ring, 1600).map(metres))
+    if (!rings.length || rings.some((ring) => ring.length < 6 || ring.length % 2 || !isSimpleRing(ring))) throw new ValidationError('shape_invalid')
+    const { kind, sector } = input
+    if (!KINDS.includes(kind as string) || !SECTORS.includes(sector as string)) throw new ValidationError('layout_invalid')
+    if (original ? (isFixed(original.kind) || isFixed(kind as string)) && kind !== original.kind : isFixed(kind as string)) throw new ValidationError('layout_invalid')
+    const shape: SpaceShape = { rings, kind: kind as SpaceShape['kind'], sector: sector as SpaceShape['sector'] }
+    const code = !original && input.code !== undefined ? text(input.code, 'code', 20) : ''
+    return code ? { ...shape, code } : shape
   }
 
   private parseSpace(input: unknown): SpaceOverride {

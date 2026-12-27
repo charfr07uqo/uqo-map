@@ -113,3 +113,36 @@ test('trop d’essais de mot de passe bloquent le client', async () => {
   for (let i = 0; i < 8; i++) status = (await call('POST', '/api/login', { password: 'faux' })).status
   assert.equal(status, 429)
 })
+
+test('plan modifié : validation, versions et noms des locaux ajoutés', async () => {
+  const shape = { rings: [[0, 0, 4, 0, 4, 3, 0, 3]], kind: 'room', sector: 'B', code: 'B-9999' }
+  const layout = { version: 0, spaces: { 'RDC:n1': shape }, removed: [], addedDoors: [[1, 0, 1.9, 0, 0]], removedDoors: [] }
+  const put = (body: unknown, floor = 'RDC') => call('PUT', `/api/layouts/${floor}`, body)
+  const saved = await put(layout)
+  assert.equal(saved.status, 200)
+  assert.equal(((await saved.json()) as Overrides).layouts.RDC?.version, 1)
+  // la même version de départ une seconde fois : quelqu'un d'autre a déjà enregistré
+  assert.equal((await put(layout)).status, 409)
+  // un local ajouté peut recevoir un nom, qui disparaît avec lui
+  assert.equal((await call('PUT', '/api/spaces/RDC:n1', { label: { fr: 'Atelier', en: 'Workshop' } })).status, 200)
+  const cleared = (await (await put({ version: 1, spaces: {}, removed: [], addedDoors: [], removedDoors: [] })).json()) as Overrides
+  assert.equal(cleared.layouts.RDC?.version, 2)
+  assert.equal(cleared.spaces['RDC:n1'], undefined)
+
+  const stairs = building.spaces.find((space) => space.floor === 'RDC' && space.kind === 'stair')!
+  const next = { ...layout, version: 2 }
+  const refused: unknown[] = [
+    null,
+    { ...next, spaces: { 'RDC:n1': { ...shape, rings: [[0, 0, 2, 2, 2, 0, 0, 2]] } } },
+    { ...next, spaces: { 'RDC:n1': { ...shape, rings: [[0, 0, 2, 2, 2, 1e9]] } } },
+    { ...next, spaces: { 'RDC:n1': { ...shape, kind: 'elevator' } } },
+    { ...next, spaces: { '__proto__x': shape } },
+    { ...next, spaces: { '1:C1320': shape } },
+    { ...next, removed: [stairs.id] },
+    { ...next, addedDoors: [[1, 0, 1, 0, 0]] },
+    { ...next, removedDoors: ['1,2,3,4'] },
+  ]
+  for (const body of refused) assert.equal((await put(body)).status, 400, JSON.stringify(body))
+  assert.equal((await put(next, 'ZZ')).status, 400)
+  assert.equal((await fetch(`${base}/api/layouts/RDC`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) })).status, 401)
+})

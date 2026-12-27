@@ -16,6 +16,9 @@ export type SectorId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'R'
 /** Anneau de polygone aplati : [x0, y0, x1, y1, ...] en mètres. */
 export type Ring = number[]
 
+/** [x charnière, y charnière, x butée, y butée, 1 si extérieure] */
+export type Door = [number, number, number, number, number]
+
 export interface Floor {
   id: FloorId
   level: number
@@ -24,8 +27,7 @@ export interface Floor {
   walls: Ring[][]
   treads: [number, number, number, number][]
   steps: Ring[]
-  /** [x charnière, y charnière, x butée, y butée, 1 si extérieure] */
-  doors: [number, number, number, number, number][]
+  doors: Door[]
 }
 
 export interface Space {
@@ -96,6 +98,28 @@ export interface SpaceOverride {
   hidden?: boolean
 }
 
+/** Forme et nature d'un espace redessiné ou ajouté dans l'éditeur de plan. */
+export interface SpaceShape {
+  rings: Ring[]
+  kind: SpaceKind
+  sector: SectorId | ''
+  /** Numéro d'un espace ajouté ; celui d'un espace du plan se change dans « Locaux ». */
+  code?: string
+}
+
+/** Modifications du plan d'un étage, par rapport au bâtiment tiré des plans. */
+export interface FloorLayout {
+  /** Augmente à chaque enregistrement ; évite d'écraser le travail d'un collègue. */
+  version: number
+  /** Espaces redessinés (identifiant du plan) ou ajoutés (« RDC:n1 »). */
+  spaces: Record<string, SpaceShape>
+  /** Espaces du plan retirés. */
+  removed: string[]
+  addedDoors: Door[]
+  /** Portes du plan retirées, désignées par `doorKey`. */
+  removedDoors: string[]
+}
+
 /** Borne tactile installée à un endroit fixe. */
 export interface Kiosk {
   id: string
@@ -111,6 +135,11 @@ export interface Overrides {
   revision: number
   spaces: Record<string, SpaceOverride>
   kiosks: Kiosk[]
+  layouts: Partial<Record<FloorId, FloorLayout>>
 }
 
-export const EMPTY_OVERRIDES: Overrides = { revision: 0, spaces: {}, kiosks: [] }
+export const EMPTY_OVERRIDES: Overrides = { revision: 0, spaces: {}, kiosks: [], layouts: {} }
+export const EMPTY_LAYOUT: FloorLayout = { version: 0, spaces: {}, removed: [], addedDoors: [], removedDoors: [] }
+
+/** Désigne une porte du plan par sa position. */
+export const doorKey = (door: Door): string => door.slice(0, 4).join(',')

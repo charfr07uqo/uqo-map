@@ -1,5 +1,5 @@
 /** Appels à l'API d'administration ; les erreurs portent un code traduisible. */
-import type { Kiosk, Overrides, SpaceOverride } from '../../shared/types.ts'
+import type { FloorId, FloorLayout, Kiosk, Overrides, SpaceOverride } from '../../shared/types.ts'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
@@ -23,6 +23,7 @@ export const api = {
   logout: () => call<{ admin: boolean }>('POST', '/logout', {}),
   saveSpace: (id: string, change: SpaceOverride) => call<Overrides>('PUT', `/spaces/${encodeURIComponent(id)}`, change),
   resetSpace: (id: string) => call<Overrides>('DELETE', `/spaces/${encodeURIComponent(id)}`),
+  saveLayout: (floor: FloorId, layout: FloorLayout) => call<Overrides>('PUT', `/layouts/${floor}`, layout),
   saveKiosk: ({ id, ...kiosk }: Kiosk) => call<Overrides>('PUT', `/kiosks/${id}`, kiosk),
   removeKiosk: (id: string) => call<Overrides>('DELETE', `/kiosks/${id}`),
 }

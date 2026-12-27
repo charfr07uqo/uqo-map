@@ -41,7 +41,7 @@ function PublicApp() {
 
 export function App({ building }: { building: Building }) {
   const { campus, overrides, accept, settled } = useCampus(building)
-  const router = useMemo(() => new Router(building), [building])
+  const router = useMemo(() => new Router(campus.building), [campus.building])
   const initial = useMemo<Partial<AppState>>(() => {
     const shared = fromQuery(location.search, navigator.language)
     return kioskId ? { lang: 'fr' } : isAdmin ? { lang: shared.lang, view: '2d' } : shared
