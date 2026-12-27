@@ -1,0 +1,8 @@
+numpy
+scipy
+opencv-python-headless
+scikit-image
+shapely>=2.1
+networkx
+pymupdf
+rapidocr-onnxruntime

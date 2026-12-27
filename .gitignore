@@ -23,3 +23,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Pipeline de cartographie : caches recalculables
+__pycache__
+pipeline/intermediate/vectors.pkl
+
+# Données propres à chaque serveur (modifications, mot de passe haché)
+/data
+.env
