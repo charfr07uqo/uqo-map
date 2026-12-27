@@ -716,7 +716,7 @@ def finish(args):
         ln = LineString([nodes[a]["p"], nodes[b]["p"]])
         flagged.append((a, b, "steps" if any(ln.intersects(z) for z in steps) else kind))
     return dict(k=k, spaces=spaces, nodes=nodes, edges=flagged, doors=doors, walls=wall_polys, outline=outline, treads=treads,
-                stops=stops, entrances=entrances, marks=marks, icons=floor["icons"])
+                steps=steps, stops=stops, entrances=entrances, marks=marks, icons=floor["icons"])
 
 
 def poly_json(k, p):
@@ -754,6 +754,7 @@ def export(results):
         out["floors"].append(dict(id=fid, level=level, name=dict(fr=fr, en=en), outline=poly_json(k, r["outline"]),
                                   walls=[p for w in r["walls"] for p in poly_json(k, w)],
                                   treads=[[*r2(to_m(k, [s[:2]])[0]), *r2(to_m(k, [s[2:]])[0])] for s in r["treads"]],
+                                  steps=[poly_json(k, z)[0][0] for z in r["steps"]],
                                   doors=[[*r2(to_m(k, [d["hinge"]])[0]), *r2(to_m(k, [d["jamb"]])[0]), int(0 in d["spaces"])] for d in r["doors"]]))
         for i, s in sorted(r["spaces"].items(), key=lambda q: q[1]["id"]):
             c, rad = natural_point(s["poly"])
