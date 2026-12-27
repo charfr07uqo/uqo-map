@@ -42,6 +42,9 @@ export const COLORS = {
   road: '#FBFCFC',
   neighbour: '#CFD9DE',
   river: '#B5D3E0',
+  /** Pavillons de l'UQO montrés sans leur plan. */
+  pavilion: '#7FB2C6',
+  pavilionSide: '#4F8CA4',
   route: '#E8462B',
   routeCasing: '#FFFFFF',
   selection: '#005477',

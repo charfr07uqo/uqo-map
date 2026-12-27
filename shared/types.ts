@@ -133,21 +133,30 @@ export interface FloorLayout {
 export interface Kiosk {
   id: string
   name: string
+  /** Pavillon où elle se trouve (voir `sites.ts`). */
+  building: string
   floor: FloorId
   p: [number, number]
   /** Direction du regard de la personne devant la borne, en degrés (0 = haut du plan, sens horaire). */
   heading: number
 }
 
-/** Contenu du fichier de données du serveur. */
-export interface Overrides {
-  revision: number
+/** Modifications d'un pavillon. */
+export interface BuildingOverrides {
   spaces: Record<string, SpaceOverride>
-  kiosks: Kiosk[]
   layouts: Partial<Record<FloorId, FloorLayout>>
 }
 
-export const EMPTY_OVERRIDES: Overrides = { revision: 0, spaces: {}, kiosks: [], layouts: {} }
+/** Contenu du fichier de données du serveur. */
+export interface Overrides {
+  revision: number
+  /** Modifications par pavillon ; absent si le pavillon suit ses plans. */
+  buildings: Record<string, BuildingOverrides>
+  kiosks: Kiosk[]
+}
+
+export const NO_CHANGES: BuildingOverrides = { spaces: {}, layouts: {} }
+export const EMPTY_OVERRIDES: Overrides = { revision: 0, buildings: {}, kiosks: [] }
 export const EMPTY_LAYOUT: FloorLayout = { version: 0, spaces: {}, removed: [], addedDoors: [], removedDoors: [], restrictedSpaces: [], restrictedDoors: [] }
 
 /** Désigne une porte du plan par sa position. */

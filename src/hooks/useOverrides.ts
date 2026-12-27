@@ -2,11 +2,10 @@
  * Charge les modifications de l'administration et les garde à jour en direct.
  * Sans serveur, la carte fonctionne avec la dernière version connue.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { EMPTY_OVERRIDES, type Building, type Overrides } from '../../shared/types.ts'
-import { buildCampus, type CampusMap } from '../utils/campus.ts'
+import { useCallback, useEffect, useState } from 'react'
+import { EMPTY_OVERRIDES, type Overrides } from '../../shared/types.ts'
 
-const CACHE_KEY = 'uqo-carte-modifications'
+const CACHE_KEY = 'uqo-carte-modifications-2'
 
 function readCache(): Overrides {
   try {
@@ -16,8 +15,7 @@ function readCache(): Overrides {
   }
 }
 
-export interface CampusData {
-  campus: CampusMap
+export interface LiveOverrides {
   overrides: Overrides
   /** Applique tout de suite une réponse du serveur, sans attendre la diffusion. */
   accept: (overrides: Overrides) => void
@@ -25,7 +23,7 @@ export interface CampusData {
   settled: boolean
 }
 
-export function useCampus(building: Building): CampusData {
+export function useOverrides(): LiveOverrides {
   const [overrides, setOverrides] = useState(readCache)
   const [settled, setSettled] = useState(false)
   const accept = useCallback((next: Overrides) => {
@@ -58,6 +56,5 @@ export function useCampus(building: Building): CampusData {
     }
   }, [accept])
 
-  const campus = useMemo(() => buildCampus(building, overrides), [building, overrides])
-  return { campus, overrides, accept, settled }
+  return { overrides, accept, settled }
 }

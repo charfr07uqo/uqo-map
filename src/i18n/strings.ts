@@ -6,9 +6,13 @@ import type { FloorId } from '../../shared/types.ts'
 
 const fr = {
   title: 'Trouver un local',
-  building: 'Pavillon Alexandre-Taché',
+  pavilion: 'Pavillon',
+  planSoon: 'plan à venir',
+  campusOf: (city: string) => `Campus de ${city}`,
+  noPlan: 'Le plan intérieur de ce pavillon n’est pas encore disponible. La carte montre son emplacement et les rues autour.',
   map: 'Plan interactif du pavillon. Flèches pour se déplacer, + et − pour zoomer, Maj + flèches pour tourner.',
   loading: 'Chargement du plan…',
+  loadFailed: 'Le plan n’a pas pu être chargé. Vérifiez la connexion, puis rechargez la page.',
   noWebgl: 'La carte ne peut pas s’afficher : ce navigateur n’a pas accès à l’affichage 3D (WebGL). La recherche et les consignes d’itinéraire fonctionnent quand même.',
   switchLang: 'English',
   switchLangLabel: 'Switch to English',
@@ -223,9 +227,13 @@ export type Strings = typeof fr
 
 const en: Strings = {
   title: 'Find a room',
-  building: 'Alexandre-Taché Building',
+  pavilion: 'Building',
+  planSoon: 'floor plan coming',
+  campusOf: (city: string) => `${city} campus`,
+  noPlan: 'The indoor plan of this building isn’t available yet. The map shows where it is and the streets around it.',
   map: 'Interactive building map. Arrow keys to move, + and − to zoom, Shift + arrows to rotate.',
   loading: 'Loading the map…',
+  loadFailed: 'The map couldn’t be loaded. Check your connection, then reload the page.',
   noWebgl: 'The map can’t be displayed: this browser has no access to 3D graphics (WebGL). Search and written directions still work.',
   switchLang: 'Français',
   switchLangLabel: 'Passer au français',

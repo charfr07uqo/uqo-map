@@ -5,15 +5,18 @@ import type { Place } from '../utils/search.ts'
 import { Icon } from './Icon.tsx'
 import type { IconName } from './iconPaths.ts'
 
-const PICKS: { id: string; icon: IconName }[] = [
-  { id: 'RDC:B-0226', icon: 'food' },
-  { id: '1:B-1220', icon: 'book' },
-  { id: 'RDC:B-0250', icon: 'sport' },
-  { id: 'RDC:B-0280', icon: 'water' },
-  { id: 'RDC:D-0443', icon: 'stage' },
-  { id: 'RDC:B-0240', icon: 'pin' },
-  { id: 'RDC:B-0224', icon: 'food' },
-]
+/** Raccourcis de chaque pavillon. */
+const PICKS: Record<string, { id: string; icon: IconName }[]> = {
+  tache: [
+    { id: 'RDC:B-0226', icon: 'food' },
+    { id: '1:B-1220', icon: 'book' },
+    { id: 'RDC:B-0250', icon: 'sport' },
+    { id: 'RDC:B-0280', icon: 'water' },
+    { id: 'RDC:D-0443', icon: 'stage' },
+    { id: 'RDC:B-0240', icon: 'pin' },
+    { id: 'RDC:B-0224', icon: 'food' },
+  ],
+}
 
 export function QuickPicks({ onSelect }: { onSelect: (place: Place) => void }) {
   const { state, dispatch, campus, t } = useApp()
@@ -27,7 +30,7 @@ export function QuickPicks({ onSelect }: { onSelect: (place: Place) => void }) {
             <span>{t.nearestWashroom}</span>
           </button>
         </li>
-        {PICKS.map(({ id, icon }) => {
+        {(PICKS[campus.pavilion.id] ?? []).map(({ id, icon }) => {
           const place = campus.places.get(id)
           if (!place) return null
           const name = place.name?.[state.lang]

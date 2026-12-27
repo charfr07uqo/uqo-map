@@ -19,12 +19,14 @@ export interface KioskDraft {
 
 interface KioskEditorProps {
   draft: KioskDraft | null
+  /** Bornes de tous les pavillons : leurs identifiants sont uniques. */
+  taken: Kiosk[]
   onDraft: (draft: KioskDraft | null) => void
   onSaved: (overrides: Overrides) => void
   onError: (error: unknown) => void
 }
 
-export function KioskEditor({ draft, onDraft, onSaved, onError }: KioskEditorProps) {
+export function KioskEditor({ draft, taken, onDraft, onSaved, onError }: KioskEditorProps) {
   const { state, dispatch, campus, t } = useApp()
   const [saving, setSaving] = useState(false)
   const kiosks = [...campus.kiosks.values()]
@@ -50,9 +52,9 @@ export function KioskEditor({ draft, onDraft, onSaved, onError }: KioskEditorPro
     event.preventDefault()
     if (!draft) return
     if (!draft.floor || !draft.p) return onError(new Error('position_invalid'))
-    if (draft.isNew && campus.kiosks.has(draft.id)) return onError(new Error('kiosk_id_taken'))
+    if (draft.isNew && taken.some((kiosk) => kiosk.id === draft.id)) return onError(new Error('kiosk_id_taken'))
     const { id, name, floor, p, heading } = draft
-    void run(() => api.saveKiosk({ id, name, floor, p, heading }))
+    void run(() => api.saveKiosk({ id, name, building: campus.pavilion.id, floor, p, heading }))
   }
 
   if (!draft)

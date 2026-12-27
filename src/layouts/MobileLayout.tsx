@@ -3,6 +3,8 @@
  * à trois hauteurs (aperçu, moitié, plein).
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { BuildingCard } from '../components/BuildingCard.tsx'
+import { BuildingSelect } from '../components/BuildingSelect.tsx'
 import { FloorSwitch, LangToggle, Logo, SectorLegend, ViewSwitch, ZoomControls } from '../components/MapControls.tsx'
 import { MapView, type MapHandle } from '../components/MapView.tsx'
 import { PlaceCard } from '../components/PlaceCard.tsx'
@@ -18,7 +20,7 @@ const HEADER = 52
 const PEEK = 116
 
 export function MobileLayout() {
-  const { state, dispatch, findPlace, route, t } = useApp()
+  const { state, dispatch, openBuilding, campus, findPlace, route, t } = useApp()
   const map = useRef<MapHandle>(null)
   const [yaw, setYaw] = useState(0)
   const [snap, setSnap] = useState<Snap>('peek')
@@ -37,8 +39,8 @@ export function MobileLayout() {
   // la hauteur du panneau suit ce qu'il contient
   useEffect(() => {
     if (state.routing) setSnap('half')
-    else setSnap(state.selected ? 'half' : 'peek')
-  }, [state.routing, route.ready, state.selected])
+    else setSnap(state.selected || !campus.hasPlan ? 'half' : 'peek')
+  }, [state.routing, route.ready, state.selected, campus.hasPlan])
 
   const heights = useMemo<Record<Snap, number>>(
     () => ({ peek: PEEK, half: Math.round(Math.min(viewport * 0.42, state.routing ? 420 : 300)), full: viewport - HEADER - 12 }),
@@ -81,10 +83,11 @@ export function MobileLayout() {
       <header className="bar">
         <Logo />
         <h1 className="visually-hidden">{t.title}</h1>
+        <BuildingSelect />
         <LangToggle />
       </header>
       <main className="stage">
-        <MapView ref={map} padding={padding} covered={settled} onYaw={setYaw} onPick={pick} />
+        <MapView ref={map} padding={padding} covered={settled} onYaw={setYaw} onPick={pick} onBuilding={openBuilding} />
         <div className="stage__view">
           <ViewSwitch />
         </div>
@@ -100,7 +103,9 @@ export function MobileLayout() {
       <section className={`sheet${drag === null ? ' sheet--settled' : ''}`} style={{ height }}>
         <button type="button" className="sheet__handle" aria-label={t.title} aria-expanded={snap !== 'peek'} {...handle} />
         <div className="sheet__content">
-          {state.routing ? (
+          {!campus.hasPlan ? (
+            <BuildingCard />
+          ) : state.routing ? (
             <RoutePanel onShow={() => setSnap('peek')} onType={() => setSnap('full')} />
           ) : (
             <SearchBox label={t.search} onSelect={select} onFocus={() => setSnap('full')}>

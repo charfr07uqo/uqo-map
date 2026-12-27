@@ -93,7 +93,7 @@ export function KioskLayout() {
     <div className="kiosk" onContextMenu={(event) => event.preventDefault()}>
       <header className="bar">
         <Logo />
-        <h1>{t.building}</h1>
+        <h1>{campus.pavilion.name[state.lang]}</h1>
         <LangToggle />
       </header>
       <main className="stage">

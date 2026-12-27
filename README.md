@@ -1,11 +1,19 @@
 # Carte de l'UQO
 
-Trouver un local du pavillon Alexandre-Taché (UQO, Gatineau) et le chemin pour s'y rendre, en français ou en anglais.
+Trouver un local de l'UQO et le chemin pour s'y rendre, en français ou en anglais.
+
+| Campus | Pavillon | Carte des environs | Plan intérieur |
+| --- | --- | --- | --- |
+| Gatineau | Alexandre-Taché | oui | oui |
+| Gatineau | Lucien-Brault | oui | à venir |
+| Saint-Jérôme | Campus de Saint-Jérôme | oui | à venir |
+| Ripon | Pierre-Moreau | oui | à venir |
 
 ![Vue 3D sur ordinateur](docs/ordinateur.jpg)
 
 - Vues **2D**, **2,5D** et **3D**. En 3D, s'approcher d'un étage ou le toucher y fait entrer ; s'éloigner ramène au bâtiment.
-- Fond **satellite** et rues environnantes, calés sur le bâtiment et livrés avec l'application.
+- **Plusieurs pavillons** : choisir dans le bandeau, ou toucher l'autre pavillon sur la carte.
+- Fond **satellite** et rues environnantes, calés sur les bâtiments et livrés avec l'application.
 - Recherche tolérante : `C0424`, `c-424`, `piscine`, `porte 6`.
 - Itinéraires entre étages, avec option **sans marches ni escaliers**. Ils évitent les accès restreints.
 - **Éditeur de plan** pour l'administration.
@@ -50,12 +58,15 @@ En production, placer le serveur derrière un relais HTTPS : le mot de passe ne 
 | Adresse | Écran |
 | --- | --- |
 | `/` | Carte publique (ordinateur ou téléphone selon la largeur) |
+| `/?pavillon=lucien-brault` | Un autre pavillon (`tache` par défaut, `saint-jerome`, `pierre-moreau`) |
 | `/?lieu=RDC:B-0250` | Un lieu |
 | `/?de=porte:6&vers=RDC:B-0280&sansmarches=1` | Un itinéraire |
 | `/borne/<identifiant>` | Borne tactile |
 | `/admin` | Administration |
 
 ## Administration
+
+Quand plusieurs pavillons ont un plan, choisir d'abord le pavillon en haut du panneau.
 
 **Locaux** : chercher un local ou le toucher sur la carte, puis changer son numéro, lui donner un nom (« GYMNASE »), ajouter des mots-clés ou le masquer. « Revenir au plan d'origine » annule tout.
 
@@ -93,15 +104,16 @@ Les plans fournis datent de **janvier 2014**. Des locaux ont pu changer depuis :
 | `src/map` | Moteur de carte (three.js) |
 | `src/utils` | Recherche, itinéraires, consignes |
 | `src/layouts`, `src/components`, `src/admin` | Interfaces |
-| `src/data/building.json` | Bâtiment complet, produit par `pipeline` |
-| `src/data/surroundings.json`, `public/surroundings` | Rues, bâtiments voisins et photo aérienne |
+| `src/data/sites.json` | Campus et pavillons : noms, adresses, position |
+| `src/data/buildings` | Plan complet de chaque pavillon, produit par `pipeline` |
+| `src/data/sites`, `public/surroundings` | Rues, bâtiments voisins et photos aériennes de chaque campus |
 | `server` | Serveur Node sans dépendance |
 | `pipeline` | Extraction des plans (Python) |
 | `tests` | `npm test` |
 
 ### Refaire l'extraction
 
-Nécessaire seulement si les plans changent. Elle lit le PDF vectoriel, reconnaît les numéros par OCR, aligne les étages et construit le graphe des déplacements.
+Nécessaire seulement si les plans d'Alexandre-Taché changent. Elle lit le PDF vectoriel, reconnaît les numéros par OCR, aligne les étages et construit le graphe des déplacements.
 
 ```bash
 pip install -r pipeline/requirements.txt
@@ -113,14 +125,28 @@ python pipeline/check.py
 
 `pipeline/normalize.py`, appelé par `build.py`, redresse les locaux : angles droits, murs alignés, arcs lissés. Les corrections manuelles (portes, marches, liens, noms) sont dans `pipeline/curation.py`. Un numéro mal lu se corrige plus vite dans l'administration.
 
-### Mettre à jour le fond satellite
+### Ajouter le plan d'un pavillon
+
+Tant que son plan manque, un pavillon s'affiche en volume simple, avec son adresse. Pour l'activer :
+
+1. Produire `src/data/buildings/<identifiant>.json`, au format `Building` de `shared/types.ts`. L'identifiant est celui de `src/data/sites.json`, par exemple `lucien-brault`.
+2. Exprimer les coordonnées **dans le repère du campus** : mètres, y vers le bas. À Gatineau, c'est celui du plan d'Alexandre-Taché ; ailleurs, le nord est en haut et l'origine est au point `origin`. Dans `pipeline/surroundings.py`, `Site.to_plan` convertit une longitude et une latitude.
+3. Régler au besoin `heading` dans `sites.json`, pour que le plan s'affiche droit.
+4. Ajouter ses raccourcis dans `src/components/QuickPicks.tsx`, et ses étages ou secteurs s'ils sont nouveaux (`FloorId` et `SectorId` dans `shared/types.ts` ; TypeScript signale le reste).
+5. Lancer `python pipeline/surroundings.py --rues`, puis `npm test` et `npm run build`, et redémarrer le serveur.
+
+Les scripts d'extraction (`vectors.py`, `ocr.py`, `build.py`, `curation.py`) sont propres aux plans d'Alexandre-Taché ; ils devront être adaptés aux plans des autres pavillons.
+
+Un itinéraire reste à l'intérieur d'un même pavillon.
+
+### Mettre à jour les environs et le fond satellite
 
 ```bash
 pip install pyarrow
 python pipeline/surroundings.py
 ```
 
-Le script télécharge la photo la plus récente et les rues, puis les place dans le repère du plan.
+Le script télécharge les photos les plus récentes et les rues de tous les campus, puis les place dans leur repère. `--photo` ou `--rues` ne refait qu'une partie. La zone couverte se règle avec `zone` dans `src/data/sites.json`.
 
 - Photo : service d'imagerie du gouvernement du Québec. Le jeu [Imagerie orthorectifiée du Québec](https://www.donneesquebec.ca/recherche/fr/dataset/imagerie-orthorectifiee-du-quebec) est sous licence CC-BY 4.0.
 - Rues, bâtiments et eau : [Overture Maps](https://overturemaps.org), d'après OpenStreetMap (licence ODbL).

@@ -3,7 +3,7 @@
  * rétablissement. Rien n'est public avant l'enregistrement.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { EMPTY_LAYOUT, type Building, type FloorId, type FloorLayout, type Overrides } from '../../../shared/types.ts'
+import { EMPTY_LAYOUT, type Building, type BuildingOverrides, type FloorId, type FloorLayout, type Overrides } from '../../../shared/types.ts'
 import type { Plan } from '../../utils/planEdits.ts'
 import { api } from '../api.ts'
 
@@ -31,15 +31,15 @@ export interface PlanDrafts {
   /** Étages dont le brouillon diffère du plan enregistré. */
   dirty: FloorId[]
   /** Plans de tous les étages, brouillons compris. */
-  layouts: Overrides['layouts']
+  layouts: BuildingOverrides['layouts']
   /** Enregistre tous les étages modifiés, l'un après l'autre. */
   save: () => Promise<void>
   discard: () => void
 }
 
-export function usePlanDrafts(building: Building, floor: FloorId, overrides: Overrides, onSaved: (overrides: Overrides) => void): PlanDrafts {
+export function usePlanDrafts(pavilion: string, building: Building, floor: FloorId, changes: BuildingOverrides, onSaved: (overrides: Overrides) => void): PlanDrafts {
   const [drafts, setDrafts] = useState<Drafts>({})
-  const saved = useMemo<FloorLayout>(() => ({ ...EMPTY_LAYOUT, ...overrides.layouts?.[floor] }), [overrides, floor])
+  const saved = useMemo<FloorLayout>(() => ({ ...EMPTY_LAYOUT, ...changes.layouts[floor] }), [changes, floor])
   const draft = drafts[floor]
   const layout = draft?.present ?? saved
   const plan = useMemo<Plan>(() => ({ building, floor, layout }), [building, floor, layout])
@@ -72,11 +72,11 @@ export function usePlanDrafts(building: Building, floor: FloorId, overrides: Ove
       }),
     [floor],
   )
-  const layouts = useMemo(() => ({ ...overrides.layouts, ...Object.fromEntries(Object.entries(drafts).map(([id, item]) => [id, item.present])) }), [overrides, drafts])
+  const layouts = useMemo(() => ({ ...changes.layouts, ...Object.fromEntries(Object.entries(drafts).map(([id, item]) => [id, item.present])) }), [changes, drafts])
   const save = async () => {
     for (const id of dirty) {
       const { base, present } = drafts[id]!
-      onSaved(await api.saveLayout(id, { ...present, version: base.version }))
+      onSaved(await api.saveLayout(pavilion, id, { ...present, version: base.version }))
       setDrafts(({ [id]: _, ...rest }) => rest)
     }
   }

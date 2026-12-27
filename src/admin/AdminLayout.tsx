@@ -1,10 +1,12 @@
 /** Section d'administration : connexion, puis locaux et bornes à côté de la carte. */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import type { Overrides, Space } from '../../shared/types.ts'
+import { BUILDINGS } from '../../shared/sites.ts'
+import { NO_CHANGES, type Overrides, type Space } from '../../shared/types.ts'
 import { Icon } from '../components/Icon.tsx'
 import { FloorSwitch, LangToggle, Logo, ViewSwitch, ZoomControls } from '../components/MapControls.tsx'
 import { MapView, type MapHandle } from '../components/MapView.tsx'
 import { SectorBadge } from '../components/PlaceRow.tsx'
+import { hasPlan } from '../data/load.ts'
 import { useApp } from '../state/AppContext.tsx'
 import { floorName } from '../utils/format.ts'
 import { searchPlaces } from '../utils/search.ts'
@@ -24,7 +26,7 @@ interface AdminProps {
 }
 
 export function AdminLayout(props: AdminProps) {
-  const { t } = useApp()
+  const { state, campus, t } = useApp()
   const [admin, setAdmin] = useState<boolean | null>(null)
   const [error, setError] = useState('')
 
@@ -49,7 +51,7 @@ export function AdminLayout(props: AdminProps) {
       <header className="bar">
         <Logo />
         <h1>
-          {t.admin} <span>{t.building}</span>
+          {t.admin} <span>{campus.pavilion.name[state.lang]}</span>
         </h1>
         <a className="bar__link" href="/">
           {t.seeMap}
@@ -68,7 +70,7 @@ export function AdminLayout(props: AdminProps) {
         )}
         <LangToggle />
       </header>
-      {admin === false ? <Login error={error} onError={onError} onLogin={() => { setError(''); setAdmin(true) }} /> : admin ? <Workspace {...props} error={error} onError={onError} clearError={() => setError('')} /> : null}
+      {admin === false ? <Login error={error} onError={onError} onLogin={() => { setError(''); setAdmin(true) }} /> : admin ? <Workspace key={state.building} {...props} error={error} onError={onError} clearError={() => setError('')} /> : null}
     </div>
   )
 }
@@ -107,11 +109,12 @@ function Login({ error, onError, onLogin }: { error: string; onError: (error: un
 }
 
 function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProps & { error: string; onError: (error: unknown) => void; clearError: () => void }) {
-  const { state, dispatch, campus, index, t } = useApp()
+  const { state, dispatch, openBuilding, campus, index, t } = useApp()
+  const changes = overrides.buildings[campus.pavilion.id] ?? NO_CHANGES
   const map = useRef<MapHandle>(null)
   const [yaw, setYaw] = useState(0)
   const [tab, setTab] = useState<'rooms' | 'plan' | 'kiosks'>('rooms')
-  const drafts = usePlanDrafts(campus.plans, state.floor, overrides, onSaved)
+  const drafts = usePlanDrafts(campus.pavilion.id, campus.plans, state.floor, changes, onSaved)
   const [query, setQuery] = useState('')
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [draft, setDraft] = useState<KioskDraft | null>(null)
@@ -130,8 +133,8 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
         (!query || (key && (codeKey(space.code ?? '').includes(key) || codeKey(originals.get(space.id)?.code ?? '').includes(key))) || (text && foldText(`${space.label?.fr ?? ''} ${space.label?.en ?? ''}`).includes(text))),
     )
     others.sort((a, b) => (a.code ?? '').localeCompare(b.code ?? ''))
-    return [...ranked, ...others].filter((space) => !onlyChanged || overrides.spaces[space.id]).slice(0, 120)
-  }, [campus, index, originals, overrides, query, onlyChanged])
+    return [...ranked, ...others].filter((space) => !onlyChanged || changes.spaces[space.id]).slice(0, 120)
+  }, [campus, index, originals, changes, query, onlyChanged])
 
   const editing = state.selected ? originals.get(state.selected) : undefined
   const choose = (space: Space | null, focus: boolean) => {
@@ -144,7 +147,26 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
   }
   const here = useMemo(() => (tab === 'kiosks' && draft?.p && draft.floor ? { floor: draft.floor, p: draft.p } : null), [tab, draft?.p, draft?.floor])
 
+  const planned = [...BUILDINGS.values()].filter((building) => hasPlan(building.id))
   const tabs = (
+    <>
+        {planned.length > 1 && (
+          <label className="form">
+            <span>{t.pavilion}</span>
+            <select
+              value={state.building}
+              onChange={(event) => {
+                if (!drafts.dirty.length || confirm(t.plan.discardConfirm)) openBuilding(event.target.value)
+              }}
+            >
+              {planned.map((building) => (
+                <option key={building.id} value={building.id}>
+                  {building.name[state.lang]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="segmented segmented--wide" role="group">
           {(['rooms', 'plan', 'kiosks'] as const).map((name) => (
             <button
@@ -162,6 +184,7 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
             </button>
           ))}
         </div>
+    </>
   )
   if (tab === 'plan')
     return (
@@ -185,9 +208,9 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
         {tabs}
         <ErrorMessage code={error} />
         {tab === 'kiosks' ? (
-          <KioskEditor draft={draft} onDraft={(next) => { clearError(); setDraft(next) }} onSaved={onSaved} onError={onError} />
+          <KioskEditor taken={overrides.kiosks} draft={draft} onDraft={(next) => { clearError(); setDraft(next) }} onSaved={onSaved} onError={onError} />
         ) : editing ? (
-          <SpaceEditor key={editing.id} original={editing} change={overrides.spaces[editing.id]} onSaved={(next) => { clearError(); onSaved(next) }} onError={onError} onClose={() => choose(null, false)} onShape={() => { clearError(); setTab('plan') }} />
+          <SpaceEditor key={editing.id} original={editing} change={changes.spaces[editing.id]} onSaved={(next) => { clearError(); onSaved(next) }} onError={onError} onClose={() => choose(null, false)} onShape={() => { clearError(); setTab('plan') }} />
         ) : (
           <>
             <div className="search__field">
@@ -209,7 +232,7 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
                     </span>
                     <span className="place-row__floor">
                       {floorName(campus, space.floor, state.lang)}
-                      {overrides.spaces[space.id] && <em>{space.hidden ? t.hidden : t.changed}</em>}
+                      {changes.spaces[space.id] && <em>{space.hidden ? t.hidden : t.changed}</em>}
                     </span>
                   </button>
                 </li>

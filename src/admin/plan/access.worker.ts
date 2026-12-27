@@ -2,11 +2,11 @@
  * Vérifie en arrière-plan quels espaces perdent tout accès : recalculer les
  * itinéraires d'un étage peut prendre une seconde, l'éditeur reste fluide.
  */
-import type { Building, Overrides } from '../../../shared/types.ts'
+import type { Building, BuildingOverrides } from '../../../shared/types.ts'
 import { applyLayouts } from '../../utils/layout.ts'
 import { isolatedSpaces } from '../../utils/layoutNav.ts'
 
-export type AccessRequest = { building: Building } | { ticket: number; layouts: Overrides['layouts'] }
+export type AccessRequest = { building: Building } | { ticket: number; layouts: BuildingOverrides['layouts'] }
 export interface AccessReply {
   ticket: number
   isolated: string[]

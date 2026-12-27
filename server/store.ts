@@ -6,8 +6,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isSimpleRing } from '../shared/shape.ts'
+import { DEFAULT_BUILDING } from '../shared/sites.ts'
 import {
-  doorKey, EMPTY_LAYOUT, EMPTY_OVERRIDES, type Bilingual, type Building, type Door, type FloorId, type FloorLayout, type Kiosk, type Overrides, type Ring,
+  doorKey, EMPTY_LAYOUT, EMPTY_OVERRIDES, NO_CHANGES, type Bilingual, type Building, type BuildingOverrides, type Door, type FloorId, type FloorLayout, type Kiosk, type Overrides, type Ring,
   type Space, type SpaceOverride, type SpaceShape,
 } from '../shared/types.ts'
 
@@ -45,18 +46,27 @@ function metres(value: unknown): number {
   return Math.round(value * 1000) / 1000
 }
 
+/** Plan d'un pavillon, avec ses locaux indexés. */
+interface Plans {
+  id: string
+  building: Building
+  spaces: Map<string, Space>
+}
+
+/** Fichier écrit avant l'ajout des autres pavillons : tout appartenait au premier. */
+type LegacyOverrides = Partial<BuildingOverrides>
+
 export class Store {
   private readonly file: string
-  private readonly building: Building
-  private readonly planSpaces: Map<string, Space>
+  private readonly plans: Map<string, Plans>
   private data: Overrides = structuredClone(EMPTY_OVERRIDES)
   private queue: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<(revision: number) => void>()
 
-  constructor(file: string, building: Building) {
+  /** Seuls les pavillons dont le plan est fourni acceptent des modifications. */
+  constructor(file: string, buildings: Record<string, Building>) {
     this.file = file
-    this.building = building
-    this.planSpaces = new Map(building.spaces.map((space) => [space.id, space]))
+    this.plans = new Map(Object.entries(buildings).map(([id, building]) => [id, { id, building, spaces: new Map(building.spaces.map((space) => [space.id, space])) }]))
   }
 
   /** Lit le fichier au démarrage ; un fichier absent donne une carte sans modification. */
@@ -68,8 +78,13 @@ export class Store {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
       throw error
     }
-    const parsed = JSON.parse(raw) as Overrides
-    this.data = { revision: parsed.revision ?? 0, spaces: parsed.spaces ?? {}, kiosks: parsed.kiosks ?? [], layouts: parsed.layouts ?? {} }
+    const parsed = JSON.parse(raw) as Partial<Overrides> & LegacyOverrides
+    const legacy: Overrides['buildings'] = parsed.spaces || parsed.layouts ? { [DEFAULT_BUILDING]: { spaces: parsed.spaces ?? {}, layouts: parsed.layouts ?? {} } } : {}
+    this.data = {
+      revision: parsed.revision ?? 0,
+      buildings: parsed.buildings ?? legacy,
+      kiosks: (parsed.kiosks ?? []).map((kiosk) => ({ ...kiosk, building: kiosk.building ?? DEFAULT_BUILDING })),
+    }
   }
 
   get overrides(): Overrides {
@@ -81,23 +96,32 @@ export class Store {
     return () => this.listeners.delete(listener)
   }
 
-  /** Local du plan, ou ajouté dans l'éditeur. */
-  private knows(id: string): boolean {
-    return this.planSpaces.has(id) || Object.values(this.data.layouts).some((layout) => Object.hasOwn(layout.spaces, id))
+  private planOf(building: unknown): Plans {
+    const plans = typeof building === 'string' ? this.plans.get(building) : undefined
+    if (!plans) throw new ValidationError('building_unknown')
+    return plans
   }
 
-  setSpace(id: string, input: unknown): Promise<Overrides> {
-    if (!this.knows(id)) throw new ValidationError('space_unknown')
+  /** Vérifie que le local vient du plan, ou de l'éditeur. */
+  private checkSpace(plans: Plans, id: string): void {
+    const { layouts } = this.data.buildings[plans.id] ?? NO_CHANGES
+    if (!plans.spaces.has(id) && !Object.values(layouts).some((layout) => Object.hasOwn(layout.spaces, id))) throw new ValidationError('space_unknown')
+  }
+
+  setSpace(building: string, id: string, input: unknown): Promise<Overrides> {
+    const plans = this.planOf(building)
+    this.checkSpace(plans, id)
     const change = this.parseSpace(input)
-    return this.commit((data) => {
-      if (Object.keys(change).length) data.spaces[id] = change
-      else delete data.spaces[id]
+    return this.commitTo(plans, ({ spaces }) => {
+      if (Object.keys(change).length) spaces[id] = change
+      else delete spaces[id]
     })
   }
 
-  resetSpace(id: string): Promise<Overrides> {
-    if (!this.knows(id)) throw new ValidationError('space_unknown')
-    return this.commit((data) => void delete data.spaces[id])
+  resetSpace(building: string, id: string): Promise<Overrides> {
+    const plans = this.planOf(building)
+    this.checkSpace(plans, id)
+    return this.commitTo(plans, ({ spaces }) => void delete spaces[id])
   }
 
   setKiosk(id: string, input: unknown): Promise<Overrides> {
@@ -115,36 +139,37 @@ export class Store {
   }
 
   /** Remplace le plan modifié d'un étage ; refusé si la version de départ n'est plus la dernière. */
-  setLayout(floor: string, input: unknown): Promise<Overrides> {
-    const id = this.floorId(floor)
-    const layout = this.parseLayout(id, input)
-    return this.commit((data) => {
+  setLayout(building: string, floor: string, input: unknown): Promise<Overrides> {
+    const plans = this.planOf(building)
+    const id = this.floorId(plans, floor)
+    const layout = this.parseLayout(plans, id, input)
+    return this.commitTo(plans, (data) => {
       const current = data.layouts[id]?.version ?? 0
       if (layout.version !== current) throw new ConflictError('layout_conflict')
       data.layouts[id] = { ...layout, version: current + 1 }
       // noms donnés à des locaux ajoutés puis supprimés
-      for (const key of Object.keys(data.spaces)) if (key.startsWith(`${id}:`) && !this.planSpaces.has(key) && !Object.hasOwn(layout.spaces, key)) delete data.spaces[key]
+      for (const key of Object.keys(data.spaces)) if (key.startsWith(`${id}:`) && !plans.spaces.has(key) && !Object.hasOwn(layout.spaces, key)) delete data.spaces[key]
     })
   }
 
-  private floorId(value: string): FloorId {
-    const floor = this.building.floors.find((item) => item.id === value)
+  private floorId({ building }: Plans, value: unknown): FloorId {
+    const floor = building.floors.find((item) => item.id === value)
     if (!floor) throw new ValidationError('floor_unknown')
     return floor.id
   }
 
-  private parseLayout(floor: FloorId, input: unknown): FloorLayout {
+  private parseLayout({ building, spaces: planSpaces }: Plans, floor: FloorId, input: unknown): FloorLayout {
     if (!isObject(input) || !isObject(input.spaces) || !Number.isInteger(input.version)) throw new ValidationError('layout_invalid')
     const out: FloorLayout = { ...structuredClone(EMPTY_LAYOUT), version: input.version as number }
     const shapes = Object.entries(input.spaces)
     if (shapes.length > 1000) throw new ValidationError('layout_invalid')
     for (const [id, shape] of shapes) {
-      const original = this.planSpaces.get(id)
+      const original = planSpaces.get(id)
       if (original ? original.floor !== floor : !new RegExp(`^${floor}:n[1-9]\\d{0,4}$`).test(id)) throw new ValidationError('space_unknown')
       out.spaces[id] = this.parseShape(shape, original)
     }
     out.removed = list(input.removed, 1000).map((id) => {
-      const original = typeof id === 'string' ? this.planSpaces.get(id) : undefined
+      const original = typeof id === 'string' ? planSpaces.get(id) : undefined
       if (!original || original.floor !== floor || isFixed(original.kind) || Object.hasOwn(out.spaces, original.id)) throw new ValidationError('layout_invalid')
       return original.id
     })
@@ -154,13 +179,13 @@ export class Store {
       if (!(width > 0.4 && width < 10) || (outside !== 0 && outside !== 1)) throw new ValidationError('layout_invalid')
       return [a, b, c, d, outside]
     })
-    const doors = new Set(this.building.floors.find((item) => item.id === floor)!.doors.map(doorKey))
+    const doors = new Set(building.floors.find((item) => item.id === floor)!.doors.map(doorKey))
     out.removedDoors = list(input.removedDoors, 2000).map((key) => {
       if (typeof key !== 'string' || !doors.has(key)) throw new ValidationError('layout_invalid')
       return key
     })
     // absents des plans enregistrés avant l'ajout de ce réglage
-    const present = (id: unknown): id is string => typeof id === 'string' && !out.removed.includes(id) && (this.planSpaces.get(id)?.floor === floor || Object.hasOwn(out.spaces, id))
+    const present = (id: unknown): id is string => typeof id === 'string' && !out.removed.includes(id) && (planSpaces.get(id)?.floor === floor || Object.hasOwn(out.spaces, id))
     const standing = new Set([...doors].filter((key) => !out.removedDoors.includes(key)).concat(out.addedDoors.map(doorKey)))
     out.restrictedSpaces = list(input.restrictedSpaces ?? [], 2000).map((id) => {
       if (!present(id)) throw new ValidationError('layout_invalid')
@@ -211,14 +236,19 @@ export class Store {
     if (!isObject(input)) throw new ValidationError('body_invalid')
     const name = text(input.name, 'name', 60)
     if (!name) throw new ValidationError('name_empty')
-    const floor = this.building.floors.find((item) => item.id === input.floor)
-    if (!floor) throw new ValidationError('floor_unknown')
+    const plans = this.planOf(input.building)
+    const floor = this.floorId(plans, input.floor)
     const p = input.p
-    if (!Array.isArray(p) || p.length !== 2 || !p.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 500))
+    if (!Array.isArray(p) || p.length !== 2 || !p.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 5000))
       throw new ValidationError('position_invalid')
     const heading = input.heading
     if (typeof heading !== 'number' || !Number.isFinite(heading)) throw new ValidationError('heading_invalid')
-    return { id, name, floor: floor.id, p: [p[0], p[1]], heading: ((Math.round(heading) % 360) + 360) % 360 }
+    return { id, name, building: plans.id, floor, p: [p[0], p[1]], heading: ((Math.round(heading) % 360) + 360) % 360 }
+  }
+
+  /** Modifie un seul pavillon. */
+  private commitTo({ id }: Plans, change: (data: BuildingOverrides) => void): Promise<Overrides> {
+    return this.commit((data) => change((data.buildings[id] ??= structuredClone(NO_CHANGES))))
   }
 
   /** Applique une modification à une copie, l'écrit, puis la publie ; les écritures se suivent une à une. */

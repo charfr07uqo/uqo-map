@@ -21,9 +21,9 @@ test('une requête vide ou absurde ne renvoie rien', () => {
 })
 
 test('les modifications de l’administration sont cherchables et un local masqué disparaît', () => {
-  const campus = buildCampus(building, {
+  const campus = buildCampus('tache', building, {
     ...EMPTY_OVERRIDES,
-    spaces: { 'RDC:A-0108': { code: 'A-0999', label: { fr: 'Studio balado', en: 'Podcast studio' } }, 'RDC:B-0250': { hidden: true } },
+    buildings: { tache: { layouts: {}, spaces: { 'RDC:A-0108': { code: 'A-0999', label: { fr: 'Studio balado', en: 'Podcast studio' } }, 'RDC:B-0250': { hidden: true } } } },
   })
   const changed = buildSearchIndex(campus)
   assert.equal(searchPlaces(changed, 'podcast')[0].id, 'RDC:A-0108')

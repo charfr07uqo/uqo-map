@@ -1,5 +1,7 @@
 /** Interface pour ordinateur : panneau de recherche à gauche, carte à droite. */
 import { useRef, useState } from 'react'
+import { BuildingCard } from '../components/BuildingCard.tsx'
+import { BuildingSelect } from '../components/BuildingSelect.tsx'
 import { FloorSwitch, LangToggle, Logo, SectorLegend, ViewSwitch, ZoomControls } from '../components/MapControls.tsx'
 import { MapView, type MapHandle } from '../components/MapView.tsx'
 import { PlaceCard } from '../components/PlaceCard.tsx'
@@ -13,7 +15,7 @@ import type { Place } from '../utils/search.ts'
 const PADDING = { left: 24, right: 84, top: 24, bottom: 64 }
 
 export function DesktopLayout() {
-  const { state, dispatch, findPlace, t } = useApp()
+  const { state, dispatch, openBuilding, campus, findPlace, t } = useApp()
   const map = useRef<MapHandle>(null)
   const [yaw, setYaw] = useState(0)
   const onPick = usePick()
@@ -24,13 +26,14 @@ export function DesktopLayout() {
     <div className="desktop">
       <header className="bar">
         <Logo />
-        <h1>
-          {t.title} <span>{t.building}</span>
-        </h1>
+        <h1>{t.title}</h1>
+        <BuildingSelect />
         <LangToggle />
       </header>
       <aside className="panel">
-        {state.routing ? (
+        {!campus.hasPlan ? (
+          <BuildingCard />
+        ) : state.routing ? (
           <RoutePanel />
         ) : (
           <SearchBox label={t.search} onSelect={select} autoFocus>
@@ -46,7 +49,7 @@ export function DesktopLayout() {
         )}
       </aside>
       <main className="stage">
-        <MapView ref={map} padding={PADDING} onYaw={setYaw} onPick={onPick} />
+        <MapView ref={map} padding={PADDING} onYaw={setYaw} onPick={onPick} onBuilding={openBuilding} />
         <div className="stage__view">
           <ViewSwitch />
         </div>

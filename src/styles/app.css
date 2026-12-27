@@ -132,6 +132,35 @@ button:disabled {
   color: #cfe3ec;
 }
 
+.desktop:not(.admin) .bar h1 {
+  flex: none;
+}
+
+/* choix du pavillon, dans le bandeau */
+.building-select {
+  min-width: 0;
+  height: 40px;
+  margin-right: auto;
+  padding: 0 10px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  font-weight: 550;
+  color: #fff;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.building-select:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.building-select :is(option, optgroup) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
 .logo {
   display: block;
   height: 34px;
@@ -667,6 +696,15 @@ button:disabled {
   margin-bottom: 8px;
 }
 
+.building-card h2 {
+  padding-right: 0;
+  font-size: 28px;
+}
+
+.building-card__address {
+  margin: 12px 0;
+}
+
 /* --- Itinéraire ------------------------------------------------------------------ */
 
 .route {
@@ -822,8 +860,23 @@ button:disabled {
   padding: 0 14px;
 }
 
+.mobile .bar {
+  gap: 8px;
+}
+
 .mobile .logo {
-  height: 28px;
+  height: 24px;
+}
+
+.mobile .lang {
+  padding: 8px 4px;
+}
+
+.mobile .building-select {
+  flex: 1;
+  height: 36px;
+  margin: 0;
+  padding: 0 4px;
 }
 
 .mobile .stage {

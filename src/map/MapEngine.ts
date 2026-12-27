@@ -10,14 +10,16 @@ import {
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
+import { BUILDINGS, type Zone } from '../../shared/sites.ts'
 import type { FloorId, SectorId, Space } from '../../shared/types.ts'
+import { loadSite } from '../data/load.ts'
 import type { CampusMap } from '../utils/campus.ts'
 import { insideRings, type Point } from '../utils/geometry.ts'
 import type { Route } from '../utils/routing.ts'
 import { FloorModel, flatGeometry, prismGeometry, WALL_HEIGHT } from './floorModel.ts'
-import { LabelLayer, type LabelScene, type Marker } from './labels.ts'
+import { LabelLayer, MIN_DETAIL_SCALE, type LabelScene, type Marker } from './labels.ts'
 import { COLORS } from './palette.ts'
-import { Surroundings, type SurroundingsData } from './surroundings.ts'
+import { BLOCK_HEIGHT, Surroundings } from './surroundings.ts'
 
 export type ViewMode = '2d' | '25d' | '3d'
 
@@ -51,13 +53,15 @@ export interface MapEvents {
   /** L'utilisateur plonge dans un étage, ou remonte à la vue du bâtiment. */
   onDive: (floor: FloorId) => void
   onSurface: () => void
+  /** Un autre pavillon a été touché. */
+  onBuilding: (id: string) => void
   onYaw: (degrees: number) => void
 }
 
 export interface MapOptions {
   textScale: number
-  /** Orientation de repos, en degrés (direction du regard, 0 = haut du plan). */
-  heading: number
+  /** Orientation de repos, en degrés (direction du regard, 0 = haut du plan) ; celle du pavillon par défaut. */
+  heading?: number
 }
 
 interface CameraState {
@@ -87,11 +91,21 @@ const GAP_REAL = 4.4
 const MIN_DISTANCE = 16
 const TAP_DISTANCE = 9
 const ROUTE_Y = 0.35
-/** Limites du déplacement autour du pavillon, en mètres. */
-const REACH = { x: 330, z: 330 }
+/** Distance gardée entre le point visé et le bord de la zone connue, en mètres. */
+const EDGE = 300
+/** Zone supposée tant que les alentours ne sont pas chargés. */
+const UNKNOWN_ZONE: Zone = [-700, -700, 700, 700]
+/** Marge autour d'un pavillon sans plan, pour montrer les rues voisines. */
+const CONTEXT = 55
 /** Au-delà de cette distance du bâtiment, zoomer ne ramène plus vers lui. */
 const PULL = 35
-const clamp = (value: number, limit: number): number => Math.min(Math.max(value, -limit), limit)
+const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high)
+
+/** Milieu de la boîte d'un contour. */
+function middle(ring: number[]): Point {
+  const [xs, zs] = [ring.filter((_, i) => i % 2 === 0), ring.filter((_, i) => i % 2 === 1)]
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]
+}
 
 export class MapEngine {
   private readonly container: HTMLElement
@@ -127,6 +141,7 @@ export class MapEngine {
   private hovered: Space | null = null
   private routeLines: { line: Line2; material: LineMaterial; level: number; toLevel?: number; points?: [Point, Point]; dashed: boolean }[] = []
   private tagBoxes: { x: number; y: number; floor: FloorId }[] = []
+  private pavilionBoxes: { x: number; y: number; half: number; id: string }[] = []
   private surfaced = 0
   /** Point visé au moment de plonger dans un étage. */
   private landing: Point | null = null
@@ -134,6 +149,8 @@ export class MapEngine {
   private readonly shafts = new Group()
   /** Chargés après le plan, pour ne pas retarder son affichage. */
   private surroundings: Surroundings | null = null
+  /** Vrai après un changement de campus : la caméra s'y rend d'un coup. */
+  private jump = false
 
   constructor(container: HTMLElement, campus: CampusMap, state: MapState, options: MapOptions, events: MapEvents) {
     this.container = container
@@ -159,13 +176,14 @@ export class MapEngine {
     this.sun.shadow.intensity = 0.38
     this.sun.shadow.radius = 3
     this.sun.shadow.normalBias = 0.12
-    Object.assign(this.sun.shadow.camera, { left: -115, right: 115, top: 95, bottom: -95, near: 1, far: 420 })
+    Object.assign(this.sun.shadow.camera, { near: 1, far: 420 })
     this.scene.add(this.sun, this.sun.target, new HemisphereLight('#ffffff', '#c9d5dc', 1.95), this.highlight, this.hoverGroup)
 
     this.buildModels()
     this.buildShafts()
+    this.aimSun()
     const start: CameraState = {
-      x: 0, y: 0, z: 0, zoom: Math.log(300), pitch: PITCH[state.view], yaw: -options.heading * DEG,
+      x: 0, y: 0, z: 0, zoom: Math.log(300), pitch: PITCH[state.view], yaw: -this.heading * DEG,
       ...state.padding, wall: state.view === '2d' ? 0 : 1, gap: state.spread ? GAP_SPREAD : GAP_REAL, ground: 0,
     }
     this.current = { ...start }
@@ -201,10 +219,12 @@ export class MapEngine {
     this.invalidate()
   }
 
-  /** Remplace les données (après une modification de l'administration). */
+  /** Remplace les données : modification de l'administration, ou autre pavillon. */
   setCampus(campus: CampusMap): void {
     if (campus === this.campus) return
+    const before = this.campus.pavilion
     this.campus = campus
+    const { pavilion } = campus
     const opacities = this.models.map((model) => model.opacity)
     this.models.forEach((model) => {
       this.scene.remove(model.group)
@@ -213,8 +233,19 @@ export class MapEngine {
     this.buildModels()
     this.models.forEach((model, i) => {
       model.paint(this.state.sector)
-      model.setOpacity(opacities[i])
+      // un pavillon qui vient d'ouvrir apparaît en fondu
+      model.setOpacity(pavilion === before ? opacities[i] : 0)
     })
+    if (pavilion !== before) {
+      this.setHovered(null)
+      this.buildShafts()
+      this.aimSun()
+      if (pavilion.site === before.site) this.surroundings?.setActive(pavilion.id, campus.hasPlan)
+      else {
+        this.jump = true
+        void this.loadSurroundings()
+      }
+    }
     this.applySelection()
     this.invalidate()
   }
@@ -225,9 +256,10 @@ export class MapEngine {
       (all, { bounds }) => [Math.min(all[0], bounds[0]), Math.min(all[1], bounds[1]), Math.max(all[2], bounds[2]), Math.max(all[3], bounds[3])],
       [Infinity, Infinity, -Infinity, -Infinity],
     )
-    this.goal.yaw = this.nearestTurn(-this.options.heading * DEG)
+    this.goal.yaw = this.nearestTurn(-this.heading * DEG)
     const bounds = this.state.view === '3d' ? box : this.model(this.state.floor).bounds
-    this.fit(bounds as [number, number, number, number], this.state.view === '3d')
+    const margin = this.campus.hasPlan ? 0 : CONTEXT
+    this.fit([bounds[0] - margin, bounds[1] - margin, bounds[2] + margin, bounds[3] + margin], this.state.view === '3d')
     this.fitDistance = Math.exp(this.goal.zoom)
     if (instant) this.current = { ...this.goal }
     this.invalidate()
@@ -260,7 +292,7 @@ export class MapEngine {
   }
 
   resetNorth(): void {
-    this.goal.yaw = this.nearestTurn(-this.options.heading * DEG)
+    this.goal.yaw = this.nearestTurn(-this.heading * DEG)
     this.goal.pitch = PITCH[this.state.view]
     this.invalidate()
   }
@@ -295,15 +327,39 @@ export class MapEngine {
     // les plus grands locaux réservent leur place d'étiquette en premier
     this.models.forEach((model) => {
       model.spaces.sort((a, b) => (b.label ? b.area * 3 : b.area) - (a.label ? a.area * 3 : a.area))
-      this.scene.add(model.group)
+      // sans plan, le pavillon est dessiné avec ses alentours
+      if (this.campus.hasPlan) this.scene.add(model.group)
     })
   }
 
+  private get heading(): number {
+    return this.options.heading ?? this.campus.pavilion.heading
+  }
+
+  private get zone(): Zone {
+    return this.surroundings?.data.zone ?? UNKNOWN_ZONE
+  }
+
+  /** Garde le point visé dans la partie connue du campus. */
+  private aim(x: number, z: number): void {
+    const [x0, z0, x1, z1] = this.zone
+    this.goal.x = clamp(x, x0 + EDGE, x1 - EDGE)
+    this.goal.z = clamp(z, z0 + EDGE, z1 - EDGE)
+  }
+
   private async loadSurroundings(): Promise<void> {
+    if (this.surroundings) {
+      this.scene.remove(this.surroundings.group)
+      this.surroundings.dispose()
+      this.surroundings = null
+    }
+    const { site } = this.campus.pavilion
     try {
-      const { default: data } = await import('../data/surroundings.json')
-      if (this.disposed) return
-      this.surroundings = new Surroundings(data as unknown as SurroundingsData, this.renderer.capabilities.getMaxAnisotropy(), () => this.invalidate())
+      const data = await loadSite(site)
+      // un autre campus a pu être ouvert entre-temps
+      if (this.disposed || this.surroundings || site !== this.campus.pavilion.site) return
+      this.surroundings = new Surroundings(data, this.renderer.capabilities.getMaxAnisotropy(), () => this.invalidate())
+      this.surroundings.setActive(this.campus.pavilion.id, this.campus.hasPlan)
       this.surroundings.setSatellite(this.state.satellite)
       this.scene.add(this.surroundings.group)
       this.invalidate()
@@ -314,6 +370,11 @@ export class MapEngine {
   }
 
   private buildShafts(): void {
+    for (const line of [...this.shafts.children] as LineSegments<BufferGeometry, LineBasicMaterial>[]) {
+      line.geometry.dispose()
+      line.material.dispose()
+      this.shafts.remove(line)
+    }
     const { connectors, nav } = this.campus.building
     for (const [kind, color] of [['elevator', '#0B6A3B'], ['stairs', '#7D919C']] as const) {
       const points = connectors
@@ -356,6 +417,15 @@ export class MapEngine {
     } else if (before && state.view === '3d' && before.spread !== state.spread) this.home()
   }
 
+  /** Centre la lumière et ses ombres sur le pavillon ouvert. */
+  private aimSun(): void {
+    const { bounds } = this.model(this.state.floor)
+    this.sun.target.position.set((bounds[0] + bounds[2]) / 2, 0, (bounds[1] + bounds[3]) / 2)
+    const [halfX, halfZ] = [Math.max((bounds[2] - bounds[0]) / 2 + 15, 115), Math.max((bounds[3] - bounds[1]) / 2 + 15, 95)]
+    Object.assign(this.sun.shadow.camera, { left: -halfX, right: halfX, top: halfZ, bottom: -halfZ })
+    this.sun.shadow.camera.updateProjectionMatrix()
+  }
+
   private nearestTurn(yaw: number): number {
     const turn = Math.PI * 2
     return yaw + Math.round((this.goal.yaw - yaw) / turn) * turn
@@ -390,7 +460,10 @@ export class MapEngine {
   }
 
   private setZoom(zoom: number): void {
-    this.goal.zoom = Math.min(Math.max(zoom, Math.log(MIN_DISTANCE)), Math.log(this.fitDistance * (this.state.view === '3d' ? 2.2 : 3)))
+    // assez loin pour voir l'autre pavillon du campus
+    const [, z0, , z1] = this.zone
+    const farthest = Math.max(this.fitDistance * (this.state.view === '3d' ? 2.2 : 3), (z1 - z0) * 0.9)
+    this.goal.zoom = clamp(zoom, Math.log(MIN_DISTANCE), Math.log(farthest))
   }
 
   // --- Sélection et survol ---------------------------------------------------
@@ -504,6 +577,11 @@ export class MapEngine {
     const instant = this.reducedMotion.matches
     const ease = (rate: number) => (instant ? 1 : 1 - Math.exp(-elapsed * rate))
     let moving = false
+    if (this.jump) {
+      this.jump = false
+      Object.assign(current, goal)
+      moving = true
+    }
     for (const key of Object.keys(goal) as (keyof CameraState)[]) {
       const delta = goal[key] - current[key]
       if (Math.abs(delta) > 0.0004) {
@@ -567,8 +645,9 @@ export class MapEngine {
 
     if (moving) {
       const y = this.level * current.gap
-      this.sun.position.set(-55, y + 190, -70)
-      this.sun.target.position.set(0, y, 0)
+      const { target } = this.sun
+      target.position.y = y
+      this.sun.position.set(target.position.x - 55, y + 190, target.position.z - 70)
       this.renderer.shadowMap.needsUpdate = true
       this.events.onYaw(-current.yaw / DEG)
     }
@@ -630,6 +709,18 @@ export class MapEngine {
     if (state.here) mark('here', state.here.floor, state.here.p, state.here.text)
 
     this.tagBoxes = []
+    this.pavilionBoxes = []
+    const isFar = single && this.pixelsPerMeter() / this.options.textScale < MIN_DETAIL_SCALE
+    for (const [id, areas] of Object.entries(this.surroundings?.data.pavilions ?? {})) {
+      const isOpen = id === campus.pavilion.id
+      if (isOpen && campus.hasPlan && !isFar) continue
+      const [cx, cz] = middle(areas[0][0])
+      const [x, sy] = this.toScreen(cx, current.ground + BLOCK_HEIGHT, cz)
+      if (x < 0 || x > this.width || sy < 0 || sy > this.height) continue
+      const text = BUILDINGS.get(id)?.name[state.lang] ?? id
+      tags.push({ text, short: id, x, y: sy, active: isOpen, opacity: 1, fixed: true })
+      this.pavilionBoxes.push({ x, y: sy, half: (text.length * 3.6 + 12) * this.options.textScale, id })
+    }
     if (!single)
       for (const item of this.models) {
         const [x0, z0, x1, z1] = item.bounds
@@ -662,11 +753,13 @@ export class MapEngine {
       detail: single ? Math.min(model.opacity, 1) : 0,
       markers,
       tags,
-      streets: this.surroundings?.streets ?? [],
+      streets: this.surroundings?.data.streets ?? [],
       photo: this.surroundings?.isPhoto ?? false,
       ground: (px, pz) => {
         const [sx, sy] = this.toScreen(px, current.ground, pz)
-        return sx > -40 && sx < this.width + 40 && sy > 0 && sy < this.height && Math.hypot(px, pz) < 640 ? [sx, sy] : null
+        const [x0, z0, x1, z1] = this.zone
+        const visible = Math.min(px - x0, x1 - px, pz - z0, z1 - pz) > 130
+        return visible && sx > -40 && sx < this.width + 40 && sy > 0 && sy < this.height ? [sx, sy] : null
       },
     })
   }
@@ -721,8 +814,7 @@ export class MapEngine {
     const { goal, current } = this
     const [dx, dz] = [a.x - b.x, a.z - b.z]
     this.velocity = { x: dx, z: dz }
-    goal.x = clamp(goal.x + dx, REACH.x)
-    goal.z = clamp(goal.z + dz, REACH.z)
+    this.aim(goal.x + dx, goal.z + dz)
     current.x = goal.x
     current.z = goal.z
     this.placeCamera()
@@ -740,24 +832,26 @@ export class MapEngine {
     this.setZoom(goal.zoom - Math.log(factor))
     const ratio = Math.exp(goal.zoom - before)
     const anchor = this.panPoint(x, y)
-    if (anchor && ratio < 1 && this.state.view !== '3d') {
+    if (anchor && ratio < 1 && this.state.view !== '3d' && this.campus.hasPlan) {
       // s'approcher d'un vide tout près du bâtiment y mène ; plus loin, on visite les rues
       const inside = this.nearestInside(this.model(this.state.floor), [anchor.x, anchor.z])
       if (Math.hypot(inside[0] - anchor.x, inside[1] - anchor.z) < PULL) [anchor.x, anchor.z] = inside
     }
     if (anchor && ratio !== 1) {
-      goal.x = clamp(anchor.x + (goal.x - anchor.x) * ratio, REACH.x)
-      goal.z = clamp(anchor.z + (goal.z - anchor.z) * ratio, REACH.z)
+      this.aim(anchor.x + (goal.x - anchor.x) * ratio, anchor.z + (goal.z - anchor.z) * ratio)
     }
   }
 
   /** En 3D, s'approcher assez fait entrer dans l'étage visé. */
   private maybeDive(x = this.width / 2, y = this.height / 2): void {
     if (this.state.view !== '3d' || this.goal.zoom > Math.log(this.fitDistance * 0.52) || performance.now() - this.surfaced < 700) return
-    this.surfaced = performance.now()
     const floor = this.floorAt(x, y) ?? this.state.floor
     const p = this.groundAt(x, y, this.model(floor).floor.level)
-    this.landing = p && this.nearestInside(this.model(floor), [p.x, p.z])
+    const landing = p && this.nearestInside(this.model(floor), [p.x, p.z])
+    // loin du pavillon, on s'approche des rues, pas d'un étage
+    if (p && landing && Math.hypot(landing[0] - p.x, landing[1] - p.z) > PULL) return
+    this.surfaced = performance.now()
+    this.landing = landing
     this.events.onDive(floor)
   }
 
@@ -785,7 +879,7 @@ export class MapEngine {
 
   /** En 2.5D, s'éloigner au-delà de l'étage ramène au bâtiment entier. */
   private maybeSurface(): void {
-    if (this.state.view !== '25d' || this.goal.zoom < Math.log(this.fitDistance * 1.3) || performance.now() - this.surfaced < 700) return
+    if (this.state.view !== '25d' || this.models.length < 2 || this.goal.zoom < Math.log(this.fitDistance * 1.3) || performance.now() - this.surfaced < 700) return
     this.surfaced = performance.now()
     this.events.onSurface()
   }
@@ -798,6 +892,21 @@ export class MapEngine {
       if (model.opacity < 0.5) continue
       const p = this.groundAt(x, y, model.floor.level)
       if (p && model.floor.outline.some((rings) => insideRings([p.x, p.z], rings))) return model.floor.id
+    }
+    return null
+  }
+
+  /** Autre pavillon sous une position de l'écran : son nom ou son volume. */
+  private pavilionAt(x: number, y: number): string | null {
+    const open = this.campus.pavilion.id
+    const box = this.pavilionBoxes.find((item) => Math.abs(item.x - x) < item.half && Math.abs(item.y - y) < 16 * this.options.textScale)
+    if (box) return box.id === open ? null : box.id
+    if (!this.surroundings) return null
+    this.raycaster.setFromCamera(new Vector2((x / this.width) * 2 - 1, 1 - (y / this.height) * 2), this.camera)
+    for (const height of [BLOCK_HEIGHT, 0]) {
+      const p = this.raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -this.current.ground - height), new Vector3())
+      const found = p && Object.entries(this.surroundings.data.pavilions).find(([id, areas]) => id !== open && areas.some((rings) => insideRings([p.x, p.z], rings)))
+      if (found) return found[0]
     }
     return null
   }
@@ -816,7 +925,9 @@ export class MapEngine {
     const p = this.local(event)
     const before = this.pointers.get(event.pointerId)
     if (!before) {
-      if (event.pointerType === 'mouse' && this.state.view !== '3d') this.setHovered(this.spaceAt(this.groundAt(p.x, p.y)))
+      if (event.pointerType !== 'mouse') return
+      if (this.state.view !== '3d') this.setHovered(this.spaceAt(this.groundAt(p.x, p.y)))
+      this.container.style.cursor = this.hovered || this.pavilionAt(p.x, p.y) ? 'pointer' : ''
       return
     }
     if (this.pointers.size === 1) {
@@ -856,8 +967,7 @@ export class MapEngine {
     if (tap && !tap.moved && performance.now() - tap.time < 600) this.onTap(tap.x, tap.y)
     else if (tap?.moved) {
       // légère inertie au lâcher
-      this.goal.x = clamp(this.goal.x + this.velocity.x * 5, REACH.x)
-      this.goal.z = clamp(this.goal.z + this.velocity.z * 5, REACH.z)
+      this.aim(this.goal.x + this.velocity.x * 5, this.goal.z + this.velocity.z * 5)
     }
     this.invalidate()
   }
@@ -870,6 +980,8 @@ export class MapEngine {
     const now = performance.now()
     const isDouble = now - this.lastTap.time < 320 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 30
     this.lastTap = { x, y, time: now }
+    const pavilion = this.pavilionAt(x, y)
+    if (pavilion) return this.events.onBuilding(pavilion)
     if (this.state.view === '3d') {
       const floor = this.floorAt(x, y)
       if (floor) this.events.onDive(floor)

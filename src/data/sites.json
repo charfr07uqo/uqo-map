@@ -1,0 +1,69 @@
+{
+  "sites": [
+    {
+      "id": "gatineau",
+      "name": { "fr": "Gatineau", "en": "Gatineau" },
+      "origin": [45.4225, -75.7385],
+      "scale": 1.00708,
+      "angle": 171.3093,
+      "shift": [0.6679, 67.4781],
+      "zone": [-950, -780, 850, 1400]
+    },
+    {
+      "id": "saint-jerome",
+      "name": { "fr": "Saint-Jérôme", "en": "Saint-Jérôme" },
+      "origin": [45.77494, -74.00343],
+      "scale": 1,
+      "angle": 0,
+      "shift": [0, 0],
+      "zone": [-750, -750, 750, 750]
+    },
+    {
+      "id": "ripon",
+      "name": { "fr": "Ripon", "en": "Ripon" },
+      "origin": [45.78406, -75.09929],
+      "scale": 1,
+      "angle": 0,
+      "shift": [0, 0],
+      "zone": [-750, -750, 750, 750]
+    }
+  ],
+  "buildings": [
+    {
+      "id": "tache",
+      "site": "gatineau",
+      "name": { "fr": "Pavillon Alexandre-Taché", "en": "Alexandre-Taché Building" },
+      "short": "Alexandre-Taché",
+      "address": "283, boulevard Alexandre-Taché, Gatineau (Québec) J9A 1L8",
+      "at": [45.4225, -75.7382],
+      "heading": 0
+    },
+    {
+      "id": "lucien-brault",
+      "site": "gatineau",
+      "name": { "fr": "Pavillon Lucien-Brault", "en": "Lucien-Brault Building" },
+      "short": "Lucien-Brault",
+      "address": "101, rue Saint-Jean-Bosco, Gatineau (Québec) J8Y 3G5",
+      "at": [45.42779, -75.73828],
+      "heading": 0
+    },
+    {
+      "id": "saint-jerome",
+      "site": "saint-jerome",
+      "name": { "fr": "Campus de Saint-Jérôme", "en": "Saint-Jérôme Campus" },
+      "short": "Saint-Jérôme",
+      "address": "5, rue Saint-Joseph, Saint-Jérôme (Québec) J7Z 0B7",
+      "at": [45.77494, -74.00343],
+      "heading": 0
+    },
+    {
+      "id": "pierre-moreau",
+      "site": "ripon",
+      "name": { "fr": "Pavillon Pierre-Moreau", "en": "Pierre-Moreau Building" },
+      "short": "Pierre-Moreau",
+      "address": "58, rue Principale, Ripon (Québec) J0V 1V0",
+      "at": [45.78406, -75.09929],
+      "heading": 0
+    }
+  ]
+}

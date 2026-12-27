@@ -48,11 +48,11 @@ export function SpaceEditor({ original, change, onSaved, onError, onClose, onSha
     if (fr.trim() !== (original.label?.fr ?? '') || en.trim() !== (original.label?.en ?? '')) next.label = { fr, en }
     if (keywords.trim() !== (original.keywords ?? '')) next.keywords = keywords
     if (hidden) next.hidden = true
-    void run(() => api.saveSpace(original.id, next))
+    void run(() => api.saveSpace(campus.pavilion.id, original.id, next))
   }
 
   const restore = async () => {
-    if (!(await run(() => api.resetSpace(original.id)))) return
+    if (!(await run(() => api.resetSpace(campus.pavilion.id, original.id)))) return
     setCode(original.code ?? '')
     setFr(original.label?.fr ?? '')
     setEn(original.label?.en ?? '')

@@ -2,13 +2,15 @@
  * Dessine par-dessus la vue 3D les étiquettes, pictogrammes, numéros de porte
  * et repères de départ/arrivée, en évitant les chevauchements.
  */
+import type { StreetLabel } from '../../shared/sites.ts'
 import type { Amenity, Entrance, Space } from '../../shared/types.ts'
 import { ICONS, type IconName } from '../components/iconPaths.ts'
 import { COLORS } from './palette.ts'
-import type { StreetLabel } from './surroundings.ts'
 
 const FONT = 'Switzer, "Segoe UI", system-ui, sans-serif'
 const INK = '#14212A'
+/** Sous cette échelle, en pixels par mètre, le pavillon n'est plus qu'un nom sur la carte. */
+export const MIN_DETAIL_SCALE = 1.1
 
 export interface Marker {
   kind: 'start' | 'end' | 'here'
@@ -45,7 +47,8 @@ export interface LabelScene {
   ground: (x: number, y: number) => [number, number] | null
   /** Vrai sur la photo aérienne, où le texte doit être clair. */
   photo: boolean
-  tags: { text: string; short: string; x: number; y: number; active: boolean; opacity: number }[]
+  /** Une étiquette fixe (nom de pavillon) passe avant les autres textes. */
+  tags: { text: string; short: string; x: number; y: number; active: boolean; opacity: number; fixed?: boolean }[]
 }
 
 interface Box {
@@ -284,14 +287,19 @@ export class LabelLayer {
     context.fill()
   }
 
-  private drawTag(tag: LabelScene['tags'][number], k: number): void {
-    const { context } = this
+  private tagBox(tag: LabelScene['tags'][number], k: number): Box & { size: number; font: string } {
     const size = 12.5 * k
     const font = `600 ${size}px ${FONT}`
     const width = this.measure(tag.text, font) + 18 * k
-    const height = size * 2
-    const box = { x0: tag.x - width / 2, y0: tag.y - height / 2, x1: tag.x + width / 2, y1: tag.y + height / 2 }
-    if (!this.reserve(box)) return
+    return { x0: tag.x - width / 2, y0: tag.y - size, x1: tag.x + width / 2, y1: tag.y + size, size, font }
+  }
+
+  private drawTag(tag: LabelScene['tags'][number], k: number): void {
+    const { context } = this
+    const box = this.tagBox(tag, k)
+    if (!tag.fixed && !this.reserve(box)) return
+    const { font } = box
+    const [width, height] = [box.x1 - box.x0, box.y1 - box.y0]
     context.globalAlpha = tag.opacity
     context.beginPath()
     context.roundRect(box.x0, box.y0, width, height, height / 2)
@@ -356,7 +364,8 @@ export class LabelLayer {
       const tall = marker.kind === 'end'
       this.reserve({ x0: marker.x - 13 * k, y0: marker.y - (tall ? 44 : 12) * k, x1: marker.x + 13 * k, y1: marker.y + (tall ? 4 : 12) * k }, true)
     }
-    if (scene.detail > 0.02) {
+    for (const tag of scene.tags) if (tag.fixed) this.reserve(this.tagBox(tag, k), true)
+    if (scene.detail > 0.02 && scene.scale / k >= MIN_DETAIL_SCALE) {
       context.globalAlpha = scene.detail
       if (scene.selected) this.drawSpace(scene.selected, scene, true)
       const doorSize = Math.min(24, Math.max(13, 9 + scene.scale * 2.2)) * k

@@ -8,7 +8,7 @@ import { applyLayouts, doorSides, isEmptyLayout, layoutFloor } from '../src/util
 import { mergeRooms, removeDoor, restrictDoor, restrictSpace, splitRoom, type Plan } from '../src/utils/planEdits.ts'
 import { Router } from '../src/utils/routing.ts'
 
-const building = JSON.parse(readFileSync(new URL('../src/data/building.json', import.meta.url), 'utf8')) as Building
+const building = JSON.parse(readFileSync(new URL('../src/data/buildings/tache.json', import.meta.url), 'utf8')) as Building
 const plan: Plan = { building, floor: '1', layout: EMPTY_LAYOUT }
 const corridors = building.spaces.filter((item) => item.floor === '1' && item.kind === 'corridor').sort((a, b) => b.area - a.area)
 const rooms = building.spaces.filter((item) => item.floor === '1' && item.kind === 'room' && item.code)

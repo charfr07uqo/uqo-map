@@ -102,20 +102,23 @@ export function createApp({ store, auth, files, trustProxy = false }: AppOptions
     }
 
     if (!auth.isValid(sessionToken(request))) throw new HttpError(401, 'login_required')
-    const [, kind, rawId] = /^\/(spaces|kiosks|layouts)\/([^/]+)$/.exec(path) ?? []
-    if (!kind) throw new HttpError(404, 'not_found')
+    // /kiosks/<borne>, /buildings/<pavillon>/spaces/<local> ou /buildings/<pavillon>/layouts/<étage>
+    const [, building, inside, insideId, kioskId] = /^\/(?:buildings\/([a-z0-9-]+)\/(spaces|layouts)\/([^/]+)|kiosks\/([^/]+))$/.exec(path) ?? []
+    const kind = inside ?? 'kiosks'
+    const rawId = insideId ?? kioskId
+    if (!rawId) throw new HttpError(404, 'not_found')
     let id: string
     try {
       id = decodeURIComponent(rawId)
     } catch {
       throw new HttpError(400, 'id_invalid')
     }
-    if (method === 'PUT' && kind === 'layouts') return json(response, 200, await store.setLayout(id, await readJson(request, MAX_LAYOUT)))
+    if (method === 'PUT' && kind === 'layouts') return json(response, 200, await store.setLayout(building, id, await readJson(request, MAX_LAYOUT)))
     if (method === 'PUT') {
       const body = await readJson(request)
-      return json(response, 200, await (kind === 'spaces' ? store.setSpace(id, body) : store.setKiosk(id, body)))
+      return json(response, 200, await (kind === 'spaces' ? store.setSpace(building, id, body) : store.setKiosk(id, body)))
     }
-    if (method === 'DELETE' && kind !== 'layouts') return json(response, 200, await (kind === 'spaces' ? store.resetSpace(id) : store.removeKiosk(id)))
+    if (method === 'DELETE' && kind !== 'layouts') return json(response, 200, await (kind === 'spaces' ? store.resetSpace(building, id) : store.removeKiosk(id)))
     throw new HttpError(405, 'method_not_allowed')
   }
 

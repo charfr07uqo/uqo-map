@@ -4,10 +4,11 @@
  *   UQO_ADMIN_PASSWORD (facultatif), TRUST_PROXY=1 derrière un relais HTTPS.
  * Commande : node server/index.ts mot-de-passe   → change le mot de passe.
  */
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline/promises'
+import { BUILDINGS } from '../shared/sites.ts'
 import type { Building } from '../shared/types.ts'
 import { createApp } from './app.ts'
 import { Auth, MIN_PASSWORD_LENGTH } from './auth.ts'
@@ -31,8 +32,15 @@ if (process.argv[2] === 'mot-de-passe') {
   process.exit(0)
 }
 
-const building = JSON.parse(await readFile(join(root, 'src/data/building.json'), 'utf8')) as Building
-const store = new Store(join(dataDir, 'modifications.json'), building)
+// un pavillon devient modifiable dès que son plan est déposé dans src/data/buildings
+const plansDir = join(root, 'src/data/buildings')
+const buildings: Record<string, Building> = {}
+for (const file of await readdir(plansDir)) {
+  const id = file.replace(/\.json$/, '')
+  if (BUILDINGS.has(id)) buildings[id] = JSON.parse(await readFile(join(plansDir, file), 'utf8')) as Building
+  else console.warn(`Plan ignoré : « ${file} » ne correspond à aucun pavillon de src/data/sites.json.`)
+}
+const store = new Store(join(dataDir, 'modifications.json'), buildings)
 await store.load()
 const created = await auth.load(process.env.UQO_ADMIN_PASSWORD)
 const port = Number(process.env.PORT ?? 3000)

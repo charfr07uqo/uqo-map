@@ -76,6 +76,13 @@ export function flatAreas(areas: Ring[][], y: number): BufferGeometry {
   return builder.build()
 }
 
+/** Côtés de plusieurs volumes, du sol à une hauteur commune. */
+export function prismSides(areas: Ring[][], height: number): BufferGeometry {
+  const builder = new MeshBuilder()
+  areas.forEach((rings) => builder.addSides(rings, 0, height))
+  return builder.build()
+}
+
 /** Prisme d'un espace, pour la sélection en relief. */
 export function prismGeometry(rings: Ring[], height: number): BufferGeometry {
   const builder = new MeshBuilder()

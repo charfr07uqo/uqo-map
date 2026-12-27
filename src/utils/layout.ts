@@ -3,7 +3,7 @@
  * murs autour des locaux touchés sont recalculés, puis le réseau de
  * circulation est réparé pour que les itinéraires suivent le nouveau plan.
  */
-import { doorKey, type Building, type Door, type Floor, type FloorId, type FloorLayout, type Overrides, type Ring, type Space } from '../../shared/types.ts'
+import { doorKey, type Building, type Door, type Floor, type FloorId, type FloorLayout, type BuildingOverrides, type Ring, type Space } from '../../shared/types.ts'
 import { insideRings, type Point } from './geometry.ts'
 import { markRestricted, repairNavigation } from './layoutNav.ts'
 import { areaOf, band, common, grow, labelPoint, ringsArea, subtract, toArea, toPolygons, unite, type Area } from './shapes.ts'
@@ -157,7 +157,7 @@ let cache: { base: Building; key: string; result: Building } | null = null
  * @returns Nouveau bâtiment, ou celui d'origine si rien n'a changé.
  * @example applyLayouts(building, {}) === building // true
  */
-export function applyLayouts(building: Building, layouts: Overrides['layouts'] | undefined): Building {
+export function applyLayouts(building: Building, layouts: BuildingOverrides['layouts'] | undefined): Building {
   const active = building.floors.filter((floor) => !isEmptyLayout(layouts?.[floor.id]))
   if (!active.length) return building
   const key = active.map((floor) => JSON.stringify(layouts![floor.id])).join()

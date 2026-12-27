@@ -2,17 +2,22 @@
  * Modèle de la carte utilisé par l'interface : fusionne le bâtiment tiré des
  * plans avec les modifications de l'administration et indexe les lieux.
  */
-import type { Building, Floor, FloorId, Kiosk, Overrides, Space } from '../../shared/types.ts'
+import { pavilionOf, type Pavilion } from '../../shared/sites.ts'
+import { NO_CHANGES, type Building, type Floor, type FloorId, type Kiosk, type Overrides, type Space } from '../../shared/types.ts'
 import { applyLayouts } from './layout.ts'
 import type { Place } from './search.ts'
 
 export interface CampusMap {
+  pavilion: Pavilion
+  /** Faux tant que le pavillon n'est montré que par son emprise. */
+  hasPlan: boolean
   building: Building
   /** Bâtiment d'origine, avant les modifications de l'éditeur de plan. */
   plans: Building
   floors: Map<FloorId, Floor>
   spaces: Map<string, Space>
   places: Map<string, Place>
+  /** Bornes de ce pavillon. */
   kiosks: Map<string, Kiosk>
 }
 
@@ -42,17 +47,19 @@ export function nearestNode(building: Building, floor: FloorId, p: [number, numb
 /**
  * Applique les modifications de l'administration au bâtiment.
  *
+ * @param id Identifiant du pavillon.
  * @param plans Bâtiment tiré des plans.
  * @param overrides Modifications enregistrées sur le serveur.
  * @returns Carte prête à afficher et à chercher ; les locaux masqués n'ont plus de lieu.
- * @example buildCampus(building, overrides).places.get("RDC:B-0250")?.name?.fr // "Gymnase"
+ * @example buildCampus("tache", building, overrides).places.get("RDC:B-0250")?.name?.fr // "Gymnase"
  */
-export function buildCampus(plans: Building, overrides: Overrides): CampusMap {
-  const building = applyLayouts(plans, overrides.layouts)
+export function buildCampus(id: string, plans: Building, overrides: Overrides): CampusMap {
+  const changes = overrides.buildings[id] ?? NO_CHANGES
+  const building = applyLayouts(plans, changes.layouts)
   const spaces = new Map<string, Space>()
   const places = new Map<string, Place>()
   for (const original of building.spaces) {
-    const change = overrides.spaces[original.id]
+    const change = changes.spaces[original.id]
     const space: Space = change
       ? {
           ...original,
@@ -77,9 +84,9 @@ export function buildCampus(plans: Building, overrides: Overrides): CampusMap {
     })
   }
   for (const door of building.entrances) {
-    const id = `porte:${door.number}`
-    places.set(id, {
-      id,
+    const doorId = `porte:${door.number}`
+    places.set(doorId, {
+      id: doorId,
       type: 'entrance',
       code: door.number,
       name: { fr: `Porte ${door.number}`, en: `Door ${door.number}` },
@@ -91,12 +98,14 @@ export function buildCampus(plans: Building, overrides: Overrides): CampusMap {
     })
   }
   return {
+    pavilion: pavilionOf(id),
+    hasPlan: plans.spaces.length > 0,
     building,
     plans,
     floors: new Map(building.floors.map((floor) => [floor.id, floor])),
     spaces,
     places,
-    kiosks: new Map(overrides.kiosks.map((kiosk) => [kiosk.id, kiosk])),
+    kiosks: new Map(overrides.kiosks.filter((kiosk) => kiosk.building === id).map((kiosk) => [kiosk.id, kiosk])),
   }
 }
 

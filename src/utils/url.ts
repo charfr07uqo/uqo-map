@@ -1,19 +1,21 @@
 /**
- * Adresses partageables : un lieu, un itinéraire, une langue.
+ * Adresses partageables : un pavillon, un lieu, un itinéraire, une langue.
  */
+import { DEFAULT_BUILDING, pavilionOf } from '../../shared/sites.ts'
 import type { AppState } from '../state/AppContext.tsx'
 
-type Shared = Pick<AppState, 'lang' | 'selected' | 'routing' | 'from' | 'to' | 'stepFree'>
+type Shared = Pick<AppState, 'lang' | 'building' | 'selected' | 'routing' | 'from' | 'to' | 'stepFree'>
 
 /**
  * Écrit l'état partageable dans une chaîne de requête.
  *
  * @param state État (ou portion d'état) de l'application.
  * @returns Chaîne commençant par « ? », ou vide.
- * @example toQuery({ lang: "en", selected: "RDC:B-0250", routing: false, from: null, to: null, stepFree: false }) // "?lieu=RDC%3AB-0250&lang=en"
+ * @example toQuery({ lang: "en", building: "tache", selected: "RDC:B-0250", routing: false, from: null, to: null, stepFree: false }) // "?lieu=RDC%3AB-0250&lang=en"
  */
 export function toQuery(state: Shared): string {
   const query = new URLSearchParams()
+  if (state.building !== DEFAULT_BUILDING) query.set('pavillon', state.building)
   if (state.routing) {
     if (state.from) query.set('de', state.from)
     if (state.to) query.set('vers', state.to)
@@ -38,6 +40,7 @@ export function fromQuery(search: string, browserLang: string): Shared {
   const lang = query.get('lang') ?? (browserLang.toLowerCase().startsWith('en') ? 'en' : 'fr')
   return {
     lang: lang === 'en' ? 'en' : 'fr',
+    building: pavilionOf(query.get('pavillon')).id,
     selected: from || to ? null : query.get('lieu'),
     routing: Boolean(from || to),
     from,

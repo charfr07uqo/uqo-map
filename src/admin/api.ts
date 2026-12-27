@@ -21,9 +21,9 @@ export const api = {
   session: () => call<{ admin: boolean }>('GET', '/session'),
   login: (password: string) => call<{ admin: boolean }>('POST', '/login', { password }),
   logout: () => call<{ admin: boolean }>('POST', '/logout', {}),
-  saveSpace: (id: string, change: SpaceOverride) => call<Overrides>('PUT', `/spaces/${encodeURIComponent(id)}`, change),
-  resetSpace: (id: string) => call<Overrides>('DELETE', `/spaces/${encodeURIComponent(id)}`),
-  saveLayout: (floor: FloorId, layout: FloorLayout) => call<Overrides>('PUT', `/layouts/${floor}`, layout),
+  saveSpace: (building: string, id: string, change: SpaceOverride) => call<Overrides>('PUT', `/buildings/${building}/spaces/${encodeURIComponent(id)}`, change),
+  resetSpace: (building: string, id: string) => call<Overrides>('DELETE', `/buildings/${building}/spaces/${encodeURIComponent(id)}`),
+  saveLayout: (building: string, floor: FloorId, layout: FloorLayout) => call<Overrides>('PUT', `/buildings/${building}/layouts/${floor}`, layout),
   saveKiosk: ({ id, ...kiosk }: Kiosk) => call<Overrides>('PUT', `/kiosks/${id}`, kiosk),
   removeKiosk: (id: string) => call<Overrides>('DELETE', `/kiosks/${id}`),
 }

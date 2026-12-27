@@ -2,14 +2,16 @@
  * État global de l'application : langue, vue, étage, sélection et itinéraire.
  * L'itinéraire et l'index de recherche sont déduits de cet état.
  */
-import { createContext, useContext, useEffect, useMemo, useReducer, type Dispatch, type ReactNode } from 'react'
-import type { FloorId, Kiosk, SectorId } from '../../shared/types.ts'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type ReactNode } from 'react'
+import { DEFAULT_BUILDING } from '../../shared/sites.ts'
+import type { Building, FloorId, Kiosk, Overrides, SectorId } from '../../shared/types.ts'
+import { loadBuilding } from '../data/load.ts'
 import type { ViewMode } from '../map/MapEngine.ts'
 import { STRINGS, type Lang, type Strings } from '../i18n/strings.ts'
 import { buildDirections, type Direction } from '../utils/directions.ts'
-import { kioskPlace, type CampusMap } from '../utils/campus.ts'
+import { buildCampus, kioskPlace, type CampusMap } from '../utils/campus.ts'
 import type { Point } from '../utils/geometry.ts'
-import type { Route, Router } from '../utils/routing.ts'
+import { Router, type Route } from '../utils/routing.ts'
 import { buildSearchIndex, type Place, type SearchIndex } from '../utils/search.ts'
 
 /** Destination spéciale : les toilettes les plus proches du départ. */
@@ -23,6 +25,8 @@ export type Focus =
 
 export interface AppState {
   lang: Lang
+  /** Pavillon affiché. */
+  building: string
   view: ViewMode
   floor: FloorId
   spread: boolean
@@ -39,6 +43,7 @@ export interface AppState {
 
 export type AppAction =
   | { type: 'lang'; lang: Lang }
+  | { type: 'building'; id: string; building: Building }
   | { type: 'view'; view: ViewMode }
   | { type: 'floor'; floor: FloorId }
   | { type: 'dive'; floor: FloorId }
@@ -54,7 +59,7 @@ export type AppAction =
   | { type: 'reset'; state: Partial<AppState> }
 
 export const INITIAL_STATE: AppState = {
-  lang: 'fr', view: '25d', floor: 'RDC', spread: true, sector: null, satellite: false, selected: null,
+  lang: 'fr', building: DEFAULT_BUILDING, view: '25d', floor: 'RDC', spread: true, sector: null, satellite: false, selected: null,
   routing: false, from: null, to: null, stepFree: false, focus: null,
 }
 
@@ -62,6 +67,18 @@ function reducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'lang':
       return { ...state, lang: action.lang }
+    case 'building': {
+      const { floors } = action.building
+      return {
+        ...state,
+        building: action.id,
+        floor: (floors.find((floor) => floor.level === 0) ?? floors[0]).id,
+        // une vue d'ensemble n'a de sens qu'avec plusieurs étages
+        view: state.view === '3d' && floors.length < 2 ? '25d' : state.view,
+        sector: null, selected: null, routing: false, from: null, to: null,
+        focus: { kind: 'home' },
+      }
+    }
     case 'view':
       return { ...state, view: action.view }
     case 'floor':
@@ -98,7 +115,7 @@ function reducer(state: AppState, action: AppAction): AppState {
     case 'show':
       return { ...state, floor: action.floor, view: state.view === '3d' ? '25d' : state.view, focus: action.focus }
     case 'reset':
-      return { ...INITIAL_STATE, lang: state.lang, focus: { kind: 'home' }, ...action.state }
+      return { ...INITIAL_STATE, lang: state.lang, building: state.building, focus: { kind: 'home' }, ...action.state }
   }
 }
 
@@ -114,6 +131,8 @@ export interface RouteInfo {
 interface AppValue {
   state: AppState
   dispatch: Dispatch<AppAction>
+  /** Charge un pavillon, puis l'affiche. */
+  openBuilding: (id: string) => void
   campus: CampusMap
   index: SearchIndex
   router: Router
@@ -134,15 +153,32 @@ export function useApp(): AppValue {
 }
 
 interface ProviderProps {
-  campus: CampusMap
-  router: Router
-  initial: Partial<AppState>
+  overrides: Overrides
+  /** Plan du pavillon affiché en premier. */
+  first: Building
+  initial: Partial<AppState> & { building: string }
   kiosk: Kiosk | null
   children: ReactNode
 }
 
-export function AppProvider({ campus, router, initial, kiosk, children }: ProviderProps) {
+export function AppProvider({ overrides, first, initial, kiosk, children }: ProviderProps) {
   const [state, dispatch] = useReducer(reducer, { ...INITIAL_STATE, ...initial })
+  const [plans, setPlans] = useState<Record<string, Building>>({ [initial.building]: first })
+  const wanted = useRef(initial.building)
+  const openBuilding = useCallback((id: string) => {
+    wanted.current = id
+    loadBuilding(id).then(
+      (building) => {
+        // seul le dernier pavillon demandé s'affiche
+        if (wanted.current !== id) return
+        setPlans((known) => (known[id] ? known : { ...known, [id]: building }))
+        dispatch({ type: 'building', id, building })
+      },
+      (error: unknown) => console.error(error),
+    )
+  }, [])
+  const campus = useMemo(() => buildCampus(state.building, plans[state.building], overrides), [state.building, plans, overrides])
+  const router = useMemo(() => new Router(campus.building), [campus.building])
   const index = useMemo(() => buildSearchIndex(campus), [campus])
   const findPlace = useMemo(() => {
     return (id: string | null): Place | null => {
@@ -182,8 +218,8 @@ export function AppProvider({ campus, router, initial, kiosk, children }: Provid
   }, [state.lang])
 
   const value = useMemo<AppValue>(
-    () => ({ state, dispatch, campus, index, router, t: STRINGS[state.lang], route, kiosk, findPlace }),
-    [state, campus, index, router, route, kiosk, findPlace],
+    () => ({ state, dispatch, openBuilding, campus, index, router, t: STRINGS[state.lang], route, kiosk, findPlace }),
+    [state, openBuilding, campus, index, router, route, kiosk, findPlace],
   )
   return <AppContext value={value}>{children}</AppContext>
 }

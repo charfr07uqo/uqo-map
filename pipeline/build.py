@@ -2,7 +2,7 @@
 Construction du modèle du bâtiment.
 
 À partir des vecteurs du PDF, des codes de locaux et de la curation, ce script
-produit `src/data/building.json` : espaces (polygones), murs, portes, entrées,
+produit `src/data/buildings/tache.json` : espaces (polygones), murs, portes, entrées,
 services, liaisons verticales et graphe de navigation, le tout dans un repère
 commun en mètres (x vers l'est du plan, y vers le bas du plan).
 """
@@ -822,7 +822,7 @@ def main():
     dst = HERE.parent / "src" / "data"
     dst.mkdir(parents=True, exist_ok=True)
     txt = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    (dst / "building.json").write_text(txt)
+    (dst / "buildings" / "tache.json").write_text(txt)
     print(len(txt) // 1024, "Ko ;", len(data["spaces"]), "espaces ;", len(data["nav"]["nodes"]), "nœuds ;", len(data["nav"]["edges"]), "arêtes")
 
 

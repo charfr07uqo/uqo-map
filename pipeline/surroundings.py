@@ -1,16 +1,21 @@
-"""Prépare les alentours du pavillon : photo aérienne, rues, bâtiments voisins et eau.
+"""Prépare les alentours des pavillons : photos aériennes, rues, bâtiments voisins et eau.
+
+Les campus et les pavillons sont décrits dans src/data/sites.json. Pour chacun :
+- `origin`, `scale`, `angle` et `shift` placent le repère du campus sur le terrain ;
+- `zone` est la partie gardée, en mètres : [x min, y min, x max, y max].
 
 Sources (aucune clé requise) :
 - service d'imagerie du gouvernement du Québec (couche Imagerie_GQ) ;
 - Overture Maps, qui reprend OpenStreetMap (licence ODbL).
 
-Tout est converti dans le repère du plan (mètres, y vers le bas de la feuille),
-puis enregistré dans public/surroundings et src/data/surroundings.json : la carte
-ne dépend d'aucun service extérieur une fois installée.
+Tout est converti dans le repère du campus (mètres, y vers le bas), puis enregistré
+dans public/surroundings et src/data/sites : la carte ne dépend d'aucun service
+extérieur une fois installée.
 
 Usage : pip install pyarrow, puis
-    python3 pipeline/surroundings.py          (environ 2 minutes)
-    python3 pipeline/surroundings.py --photo  (photo seulement)
+    python pipeline/surroundings.py            (environ 2 minutes)
+    python pipeline/surroundings.py --photo    (photos seulement)
+    python pipeline/surroundings.py --rues     (rues et bâtiments seulement)
 """
 import concurrent.futures
 import io
@@ -30,18 +35,11 @@ from shapely.geometry import box
 from shapely.ops import linemerge, unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "src" / "data"
 PHOTOS = ROOT / "public" / "surroundings"
-OUT = ROOT / "src" / "data" / "surroundings.json"
 CACHE = ROOT / "pipeline" / "work" / "surroundings"
+CATALOG = json.loads((DATA / "sites.json").read_text(encoding="utf-8"))
 
-# Position du plan sur le terrain : autour de (LAT, LON), x vers l'est et y vers
-# le sud, en mètres. Obtenue en faisant coïncider les contours du rez-de-chaussée
-# et du 1er étage avec les bords des toits sur la photo (écart moyen < 1 m).
-LAT, LON = 45.4225, -75.7385
-SCALE, ANGLE, EAST, SOUTH = 1.00708, math.radians(171.3093), 0.6679, 67.4781
-M_LON, M_LAT = math.cos(math.radians(LAT)) * 111319.49, 111139.0
-
-RADIUS = 830  # demi-côté de la zone gardée, en mètres
 TILES = "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wmts/Imagerie_Continue/Imagerie_GQ/default/GoogleMapsCompatibleExt2:epsg:3857/{z}/{y}/{x}.jpg"
 OVERTURE = "https://overturemaps-us-west-2.s3.amazonaws.com/"
 RELEASE = "2026-12-16.0"
@@ -66,28 +64,49 @@ def fetch(url, headers=None):
 # --- Repères -----------------------------------------------------------------
 
 
-def to_lonlat(x, y):
-    """Plan (m) vers longitude et latitude."""
-    c, s = SCALE * math.cos(ANGLE), SCALE * math.sin(ANGLE)
-    return LON + (c * x - s * y + EAST) / M_LON, LAT - (s * x + c * y + SOUTH) / M_LAT
+class Site:
+    """Campus : son repère (x et y en mètres) et ses pavillons."""
+
+    def __init__(self, item):
+        self.id, self.zone = item["id"], item["zone"]
+        self.lat, self.lon = item["origin"]
+        self.scale, self.angle = item["scale"], math.radians(item["angle"])
+        self.east, self.south = item["shift"]
+        self.m_lon, self.m_lat = math.cos(math.radians(self.lat)) * 111319.49, 111139.0
+        self.buildings = [building for building in CATALOG["buildings"] if building["site"] == self.id]
+        x0, y0, x1, y1 = self.zone
+        corners = [self.to_lonlat(x, y) for x in (x0, x1) for y in (y0, y1)]
+        (self.west, self.eastmost), (self.southmost, self.north) = ((min(c), max(c)) for c in zip(*corners))
+
+    def to_lonlat(self, x, y):
+        """Repère du campus (m) vers longitude et latitude."""
+        c, s = self.scale * math.cos(self.angle), self.scale * math.sin(self.angle)
+        return self.lon + (c * x - s * y + self.east) / self.m_lon, self.lat - (s * x + c * y + self.south) / self.m_lat
+
+    def to_plan(self, lon, lat):
+        """Longitude et latitude vers le repère du campus (m)."""
+        u, v = (np.asarray(lon) - self.lon) * self.m_lon - self.east, -(np.asarray(lat) - self.lat) * self.m_lat - self.south
+        c, s = math.cos(self.angle) / self.scale, math.sin(self.angle) / self.scale
+        return c * u + s * v, -s * u + c * v
+
+    def meets(self, xmin, xmax, ymin, ymax):
+        """Vrai si une boîte en longitude et latitude touche la zone gardée."""
+        return xmin <= self.eastmost and xmax >= self.west and ymin <= self.north and ymax >= self.southmost
 
 
-def to_plan(lon, lat):
-    """Longitude et latitude vers le plan (m)."""
-    u, v = (np.asarray(lon) - LON) * M_LON - EAST, -(np.asarray(lat) - LAT) * M_LAT - SOUTH
-    c, s = math.cos(ANGLE) / SCALE, math.sin(ANGLE) / SCALE
-    return c * u + s * v, -s * u + c * v
+SITES = [Site(item) for item in CATALOG["sites"]]
 
 
 # --- Photo aérienne ------------------------------------------------------------
 
 
-def photo(name, half_x, half_y, size, zoom, quality):
-    """Assemble les tuiles, puis les redresse dans le repère du plan."""
-    width, height = size
-    xs = (np.arange(width) + 0.5) / width * 2 * half_x - half_x
-    ys = (np.arange(height) + 0.5) / height * 2 * half_y - half_y
-    lon, lat = to_lonlat(*np.meshgrid(xs, ys))
+def photo(site, name, area, pixel, zoom, quality):
+    """Assemble les tuiles, puis les redresse dans le repère du campus ; pixel en mètres."""
+    x0, y0, x1, y1 = area
+    width, height = round((x1 - x0) / pixel), round((y1 - y0) / pixel)
+    xs = x0 + (np.arange(width) + 0.5) / width * (x1 - x0)
+    ys = y0 + (np.arange(height) + 0.5) / height * (y1 - y0)
+    lon, lat = site.to_lonlat(*np.meshgrid(xs, ys))
     world = 2**zoom * 256
     px = (lon + 180) / 360 * world
     py = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * world
@@ -142,11 +161,9 @@ class Remote(io.RawIOBase):
 
 
 def overture(theme, kind, columns):
-    """Éléments d'un thème Overture autour du pavillon, dans le repère du plan."""
+    """Éléments d'un thème Overture autour de chaque campus, dans le repère de celui-ci."""
     import pyarrow.parquet as parquet
 
-    corners = [to_lonlat(x, y) for x in (-RADIUS, RADIUS) for y in (-RADIUS, RADIUS)]
-    (west, east), (south, north) = ((min(c), max(c)) for c in zip(*corners))
     files, token = [], ""
     while token is not None:
         page = fetch(f"{OVERTURE}?list-type=2&prefix=release/{RELEASE}/theme={theme}/type={kind}/" + (f"&continuation-token={urllib.parse.quote(token)}" if token else "")).decode()
@@ -163,24 +180,26 @@ def overture(theme, kind, columns):
         at = {side: names.index(f"bbox.{side}") for side in ("xmin", "xmax", "ymin", "ymax")}
         keep = []
         for i in range(meta.num_row_groups):
-            low = lambda side: meta.row_group(i).column(at[side]).statistics.min
-            high = lambda side: meta.row_group(i).column(at[side]).statistics.max
-            if low("xmin") <= east and high("xmax") >= west and low("ymin") <= north and high("ymax") >= south:
+            stats = {side: meta.row_group(i).column(at[side]).statistics for side in at}
+            if any(site.meets(stats["xmin"].min, stats["xmax"].max, stats["ymin"].min, stats["ymax"].max) for site in SITES):
                 keep.append((item, i))
         return keep
 
+    def rows(group):
+        (key, length), i = group
+        return parquet.ParquetFile(Remote(key, int(length))).read_row_group(i, columns=["geometry", "bbox", *columns]).to_pylist()
+
+    items = {site.id: [] for site in SITES}
     with concurrent.futures.ThreadPoolExecutor(16) as pool:
         found = [group for result in pool.map(groups, files) for group in result]
-    items = []
-    for (key, length), i in found:
-        for row in parquet.ParquetFile(Remote(key, int(length))).read_row_group(i, columns=["geometry", "bbox", *columns]).to_pylist():
+        for row in (row for result in pool.map(rows, found) for row in result):
             area = row.pop("bbox")
-            if area["xmin"] <= east and area["xmax"] >= west and area["ymin"] <= north and area["ymax"] >= south:
-                shape = shapely.from_wkb(row["geometry"])
-                points = shapely.get_coordinates(shape)
-                row["geometry"] = shapely.set_coordinates(shape, np.column_stack(to_plan(points[:, 0], points[:, 1])))
-                items.append(row)
-    print(f"{kind} : {len(items)}")
+            for site in SITES:
+                if site.meets(area["xmin"], area["xmax"], area["ymin"], area["ymax"]):
+                    shape = shapely.from_wkb(row["geometry"])
+                    points = shapely.get_coordinates(shape)
+                    items[site.id].append({**row, "geometry": shapely.set_coordinates(shape, np.column_stack(site.to_plan(points[:, 0], points[:, 1])))})
+    print(f"{kind} : " + ", ".join(f"{len(found)} à {name}" for name, found in items.items()))
     return items
 
 
@@ -195,9 +214,10 @@ def rings(shape, smallest=6.0):
     return out
 
 
-def street_labels(roads):
+def street_labels(roads, zone):
     """Endroits où écrire le nom des rues : [nom, x, y, dx, dy, longueur droite]."""
     labels, by_name = [], {}
+    inside = box(*zone).buffer(-60)
     for road in roads:
         name = (road["names"] or {}).get("primary")
         if name and road["class"] in WIDTHS and road["class"] != "service":
@@ -214,48 +234,77 @@ def street_labels(roads):
                 a, b, p = line.interpolate(max(at - 22, 0)), line.interpolate(min(at + 22, line.length)), line.interpolate(at)
                 span = a.distance(b)
                 # dans un virage serré, le nom sortirait de la rue
-                if span < 38 or line.project(p) < 0 or shapely.LineString([a, b]).distance(p) > 3 or max(abs(p.x), abs(p.y)) > RADIUS - 60:
+                if span < 38 or line.project(p) < 0 or shapely.LineString([a, b]).distance(p) > 3 or not inside.contains(p):
                     continue
                 labels.append([name, round(p.x, 1), round(p.y, 1), round((b.x - a.x) / span, 3), round((b.y - a.y) / span, 3), round(min(line.length, 130))])
     return labels
 
 
-def vectors():
-    zone = box(-RADIUS, -RADIUS, RADIUS, RADIUS)
-    plan = json.loads((ROOT / "src" / "data" / "building.json").read_text())
-    footprint = unary_union([shapely.Polygon(np.reshape(part[0], (-1, 2))).buffer(0) for floor in plan["floors"] for part in floor["outline"]]).buffer(2)
+def footprint(site, building, houses):
+    """Emprise d'un pavillon : celle de son plan s'il existe, sinon celle du bâtiment à son adresse."""
+    plan = DATA / "buildings" / f"{building['id']}.json"
+    if plan.exists():
+        floors = json.loads(plan.read_text(encoding="utf-8"))["floors"]
+        return unary_union([shapely.Polygon(np.reshape(part[0], (-1, 2))).buffer(0) for floor in floors for part in floor["outline"]])
+    at = shapely.Point(*site.to_plan(building["at"][1], building["at"][0]))
+    house = min(houses, key=at.distance)
+    if at.distance(house) > 40:
+        raise SystemExit(f"Aucun bâtiment près de « {building['id']} » : vérifier « at » dans sites.json.")
+    return house
 
-    segments = overture("transportation", "segment", ["names", "class", "subtype", "road_flags"])
+
+def vectors(site, segments, waters, buildings):
+    """Écrit les rues, les voisins, l'eau et l'emprise des pavillons d'un campus."""
+    zone = box(*site.zone)
+    houses = [item["geometry"].buffer(0) for item in buildings]
+    pavilions = {building["id"]: footprint(site, building, houses) for building in site.buildings}
+    own = unary_union([shape.buffer(2) for shape in pavilions.values()])
+
     roads = [item for item in segments if item["subtype"] == "road" and not any("is_tunnel" in (flag["values"] or []) for flag in item["road_flags"] or [])]
     wide = unary_union([item["geometry"].buffer(WIDTHS[item["class"]] / 2) for item in roads if item["class"] in WIDTHS])
     narrow = unary_union([item["geometry"].buffer(0.9) for item in roads if item["class"] in PATHS])
-    water = unary_union([item["geometry"] for item in overture("base", "water", ["subtype"]) if item["geometry"].geom_type.endswith("Polygon") and item["subtype"] not in ("human_made",)])
-    houses = [item["geometry"].buffer(0) for item in overture("buildings", "building", ["height"])]
-    # le pavillon lui-même est dessiné à partir des plans
-    others = unary_union([shape for shape in houses if shape.intersection(footprint).area < 0.3 * shape.area])
+    water = unary_union([item["geometry"] for item in waters if item["geometry"].geom_type.endswith("Polygon") and item["subtype"] not in ("human_made",)])
+    # les pavillons sont dessinés à part
+    others = unary_union([shape for shape in houses if shape.intersection(own).area < 0.3 * shape.area])
 
     clean = lambda shape, slack: shape.intersection(zone).simplify(slack)
     data = {
-        "photos": {"near": [NEAR[1], NEAR[2]], "far": [FAR[1], FAR[2]]},
-        "roads": rings(clean(wide.difference(footprint), 0.25)),
-        "paths": rings(clean(narrow.difference(wide).difference(footprint), 0.25), 4),
-        "buildings": rings(clean(others.difference(footprint), 0.3), 15),
+        "zone": site.zone,
+        "photos": [{"name": f"campus-{site.id}", "area": site.zone}, *({"name": building["id"], "area": near(pavilions[building["id"]]), "building": building["id"]} for building in site.buildings)],
+        "pavilions": {name: rings(shape.simplify(0.2)) for name, shape in pavilions.items()},
+        "roads": rings(clean(wide.difference(own), 0.25)),
+        "paths": rings(clean(narrow.difference(wide).difference(own), 0.25), 4),
+        "buildings": rings(clean(others.difference(own), 0.3), 15),
         "water": rings(clean(water, 0.8), 60),
-        "streets": street_labels(roads),
+        "streets": street_labels(roads, site.zone),
     }
-    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
-    # direction du nord sur le plan, dans le sens horaire depuis le haut : à reporter dans src/map/surroundings.ts
-    north = math.degrees(math.atan2(-math.sin(ANGLE), math.cos(ANGLE))) % 360
-    print(f"{OUT.name} {OUT.stat().st_size // 1024} Ko, nord à {north:.1f}°, " + ", ".join(f"{len(v)} {k}" for k, v in data.items() if isinstance(v, list)))
+    out = DATA / "sites" / f"{site.id}.json"
+    out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
+    print(f"{out.name} {out.stat().st_size // 1024} Ko, " + ", ".join(f"{len(v)} {k}" for k, v in data.items() if isinstance(v, list)))
 
 
-# nom, demi-largeur et demi-hauteur (m), taille (px), niveau de zoom des tuiles, qualité
-NEAR = ("near", 250, 230, (2500, 2300), 20, 72)
-FAR = ("far", RADIUS, RADIUS, (2048, 2048), 18, 68)
+def near(shape, margin=130):
+    """Zone de la photo détaillée d'un pavillon."""
+    x0, y0, x1, y1 = shape.bounds
+    return [math.floor(x0 - margin), math.floor(y0 - margin), math.ceil(x1 + margin), math.ceil(y1 + margin)]
+
+
+def photos(site):
+    """Photo d'ensemble du campus, puis photo détaillée de chaque pavillon."""
+    for item in json.loads((DATA / "sites" / f"{site.id}.json").read_text(encoding="utf-8"))["photos"]:
+        photo(site, item["name"], item["area"], *((0.2, 20, 72) if "building" in item else (0.81, 18, 68)))
+
 
 if __name__ == "__main__":
     CACHE.mkdir(parents=True, exist_ok=True)
-    photo(*FAR)
-    photo(*NEAR)
-    if "--photo" not in sys.argv:
-        vectors()
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        if "--photo" not in sys.argv:
+            found = list(pool.map(lambda theme: overture(*theme), [
+                ("transportation", "segment", ["names", "class", "subtype", "road_flags"]),
+                ("base", "water", ["subtype"]),
+                ("buildings", "building", ["height"]),
+            ]))
+            for site in SITES:
+                vectors(site, *(items[site.id] for items in found))
+        if "--rues" not in sys.argv:
+            list(pool.map(photos, SITES))

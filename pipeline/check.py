@@ -1,5 +1,5 @@
 """
-Contrôle visuel et topologique de `building.json`.
+Contrôle visuel et topologique de `buildings/tache.json`.
 
 Dessine chaque étage (espaces, murs, portes, graphe) et vérifie que tous les
 espaces codés sont atteignables, en général et en parcours sans marches.
@@ -14,7 +14,7 @@ import cv2
 import networkx as nx
 import numpy as np
 
-B = json.loads((Path(__file__).parent.parent / "src/data/building.json").read_text())
+B = json.loads((Path(__file__).parent.parent / "src/data/buildings/tache.json").read_text())
 Z = 9  # pixels par mètre
 COL = dict(A="#84B1BE", B="#9BD8F5", C="#BCD3E6", D="#B1B5BA", E="#8DD8C0", F="#73D0D8", R="#EBD9B0")
 

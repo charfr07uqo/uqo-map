@@ -2,7 +2,7 @@
   "name": "uqo-map",
   "private": true,
   "version": "1.0.0",
-  "description": "Carte interactive et recherche d'itinéraire du pavillon Alexandre-Taché de l'UQO",
+  "description": "Carte interactive et recherche d'itinéraire des pavillons de l'UQO",
   "type": "module",
   "engines": {
     "node": ">=22.18"

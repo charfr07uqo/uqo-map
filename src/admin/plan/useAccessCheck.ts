@@ -1,11 +1,11 @@
 /** Espaces que le plan en cours laisse sans accès, calculés en arrière-plan. */
 import { useEffect, useRef, useState } from 'react'
-import type { Building, Overrides } from '../../../shared/types.ts'
+import type { Building, BuildingOverrides } from '../../../shared/types.ts'
 import type { AccessReply, AccessRequest } from './access.worker.ts'
 
 const PAUSE = 250
 
-export function useAccessCheck(building: Building, layouts: Overrides['layouts']): Set<string> {
+export function useAccessCheck(building: Building, layouts: BuildingOverrides['layouts']): Set<string> {
   const worker = useRef<Worker>(null)
   const ticket = useRef(0)
   const [isolated, setIsolated] = useState<Set<string>>(new Set())

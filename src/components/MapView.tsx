@@ -23,16 +23,18 @@ interface MapViewProps {
   covered?: number
   onYaw?: (degrees: number) => void
   onPick: (space: Space | null, floor: FloorId, p: Point) => void
+  /** Un autre pavillon a été touché sur la carte. */
+  onBuilding?: (id: string) => void
   /** Position à marquer « Vous êtes ici » (borne en cours de placement comprise). */
   here?: MapState['here']
 }
 
-export function MapView({ ref, padding, textScale = 1, heading = 0, covered = 0, onYaw, onPick, here = null }: MapViewProps) {
+export function MapView({ ref, padding, textScale = 1, heading, covered = 0, onYaw, onPick, onBuilding, here = null }: MapViewProps) {
   const { state, dispatch, campus, route, t } = useApp()
   const container = useRef<HTMLDivElement>(null)
   const engine = useRef<MapEngine | null>(null)
   const [failed, setFailed] = useState(false)
-  const callbacks = useRef({ onPick, onYaw })
+  const callbacks = useRef({ onPick, onYaw, onBuilding })
   const { left, right, top, bottom } = padding
 
   const mapState = useMemo<MapState>(
@@ -45,7 +47,7 @@ export function MapView({ ref, padding, textScale = 1, heading = 0, covered = 0,
   const latest = useRef(mapState)
 
   useEffect(() => {
-    callbacks.current = { onPick, onYaw }
+    callbacks.current = { onPick, onYaw, onBuilding }
   })
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export function MapView({ ref, padding, textScale = 1, heading = 0, covered = 0,
         onPick: (space, floor, p) => callbacks.current.onPick(space, floor, p),
         onDive: (floor) => dispatch({ type: 'dive', floor }),
         onSurface: () => dispatch({ type: 'view', view: '3d' }),
+        onBuilding: (id) => callbacks.current.onBuilding?.(id),
         onYaw: (degrees) => callbacks.current.onYaw?.(degrees),
       })
     } catch (error) {
