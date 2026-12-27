@@ -20,6 +20,16 @@ test('la cafétéria et la piscine sont au même étage : aucun changement de ni
   assert.ok(route.length > 50 && route.length < 160, `${route.length}`)
 })
 
+test('les marches et rampes entre secteurs évitent les détours par les locaux ou un autre étage', () => {
+  // hall B vers le couloir de la piscine, puis hall D vers l'auditorium et la piscine
+  assert.ok(go('porte:6', '2:E-2300')!.length < 185)
+  for (const stepFree of [false, true]) {
+    const route = go('porte:13', 'porte:10', stepFree)!
+    assert.equal(route.parts.length, 1)
+    assert.ok(route.length < 115, `${route.length}`)
+  }
+})
+
 test('un trajet du rez-de-chaussée au 3e étage enchaîne les étages', () => {
   const route = go('porte:6', '3:C3801')!
   const lifts = route.parts.filter((part) => part.type !== 'walk')

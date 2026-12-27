@@ -87,15 +87,23 @@ OPENINGS = {
         (474.6, 511.8, 494.4, 517), (474.6, 529.6, 494.4, 534.2),
         # rampe entre le hall D et le couloir de l'auditorium
         (258.4, 482.6, 265.6, 494.2),
+        # marches entre le hall B et le couloir de la piscine, changement de niveau de ce couloir
+        (325.4, 251, 333.4, 258.8), (318.4, 263, 325.7, 265.2),
+        # rampe dessinée en « V » entre B-0228 et le hall de la cafétéria
+        (395.4, 324.4, 406.4, 331.2),
     ],
     # portes pliantes, puis rampes dessinées en « V »
     2: [(429.6, 275, 437.9, 283.5), (536.6, 243.4, 539.1, 253), (517.9, 293.8, 526.8, 302.3)],
     # marches entre la bibliothèque et l'aile C
     3: [(544.9, 239, 551.2, 243.4), (524.8, 297.4, 528.6, 302.6)], 4: [],
 }
-# Traits à effacer : projections de l'étage supérieur, sans mur au sol
+# Traits à effacer : marches, rampes et projections de l'étage supérieur, sans mur au sol
 ERASE = {
-    0: [], 1: [], 2: [(454.1, 242, 457.2, 274.2), (456.6, 274.1, 501, 274.1), (503.2, 238.4, 499.4, 296)], 3: [], 4: [],
+    0: [],
+    # couloir D0446, à l'ouest de l'auditorium : nez de marches et tracé de la rampe
+    1: [(208.8, 357.2, 215.6, 355.3), (209, 358.4, 212.6, 357.3), (209.2, 359.5, 213, 358.4), (209.4, 360.5, 213.2, 359.4),
+        (215.4, 355.7, 220.1, 379.9), (215.6, 355.7, 222.2, 375.4), (220.5, 379.7, 222.4, 379.1)],
+    2: [(454.1, 242, 457.2, 274.2), (456.6, 274.1, 501, 274.1), (503.2, 238.4, 499.4, 296)], 3: [], 4: [],
 }
 # Seuils de portes dessinées sans arc (vantail en diagonale) : traités comme des portes
 PASSAGES = {
@@ -208,7 +216,7 @@ ELEVATORS = {
 }
 # Zones de marches ou de paliers décalés sur un même étage (évitées en mode « sans marches »)
 STEPS = {
-    0: [], 1: [(326.3, 249.5, 332.6, 259.5), (206, 354, 215, 363), (330, 159, 337, 163.5)], 2: [],
+    0: [], 1: [(326.3, 249.5, 332.6, 259.5), (206, 356.5, 213.4, 363), (330, 159, 337, 163.5)], 2: [],
     3: [(543.5, 238.5, 552, 243), (525.3, 296.5, 528.3, 303.5)], 4: [],
 }
 
