@@ -159,6 +159,17 @@ export class Store {
       if (typeof key !== 'string' || !doors.has(key)) throw new ValidationError('layout_invalid')
       return key
     })
+    // absents des plans enregistrés avant l'ajout de ce réglage
+    const present = (id: unknown): id is string => typeof id === 'string' && !out.removed.includes(id) && (this.planSpaces.get(id)?.floor === floor || Object.hasOwn(out.spaces, id))
+    const standing = new Set([...doors].filter((key) => !out.removedDoors.includes(key)).concat(out.addedDoors.map(doorKey)))
+    out.restrictedSpaces = list(input.restrictedSpaces ?? [], 2000).map((id) => {
+      if (!present(id)) throw new ValidationError('layout_invalid')
+      return id
+    })
+    out.restrictedDoors = list(input.restrictedDoors ?? [], 3000).map((key) => {
+      if (typeof key !== 'string' || !standing.has(key)) throw new ValidationError('layout_invalid')
+      return key
+    })
     return out
   }
 

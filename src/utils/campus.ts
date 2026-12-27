@@ -8,6 +8,8 @@ import type { Place } from './search.ts'
 
 export interface CampusMap {
   building: Building
+  /** Bâtiment d'origine, avant les modifications de l'éditeur de plan. */
+  plans: Building
   floors: Map<FloorId, Floor>
   spaces: Map<string, Space>
   places: Map<string, Place>
@@ -90,6 +92,7 @@ export function buildCampus(plans: Building, overrides: Overrides): CampusMap {
   }
   return {
     building,
+    plans,
     floors: new Map(building.floors.map((floor) => [floor.id, floor])),
     spaces,
     places,

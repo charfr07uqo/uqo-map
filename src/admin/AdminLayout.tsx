@@ -10,7 +10,10 @@ import { floorName } from '../utils/format.ts'
 import { searchPlaces } from '../utils/search.ts'
 import { codeKey, foldText } from '../utils/text.ts'
 import { api } from './api.ts'
+import { ErrorMessage } from './ErrorMessage.tsx'
 import { KioskEditor, type KioskDraft } from './KioskEditor.tsx'
+import { PlanEditor } from './plan/PlanEditor.tsx'
+import { usePlanDrafts } from './plan/usePlanDrafts.ts'
 import { SpaceEditor } from './SpaceEditor.tsx'
 
 const PADDING = { left: 24, right: 84, top: 24, bottom: 24 }
@@ -70,15 +73,6 @@ export function AdminLayout(props: AdminProps) {
   )
 }
 
-function ErrorMessage({ code }: { code: string }) {
-  const { t } = useApp()
-  return code ? (
-    <p className="error" role="alert">
-      {t.errors[code] ?? t.errors.unknown}
-    </p>
-  ) : null
-}
-
 function Login({ error, onError, onLogin }: { error: string; onError: (error: unknown) => void; onLogin: () => void }) {
   const { t } = useApp()
   const [password, setPassword] = useState('')
@@ -116,7 +110,8 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
   const { state, dispatch, campus, index, t } = useApp()
   const map = useRef<MapHandle>(null)
   const [yaw, setYaw] = useState(0)
-  const [tab, setTab] = useState<'rooms' | 'kiosks'>('rooms')
+  const [tab, setTab] = useState<'rooms' | 'plan' | 'kiosks'>('rooms')
+  const drafts = usePlanDrafts(campus.plans, state.floor, overrides, onSaved)
   const [query, setQuery] = useState('')
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [draft, setDraft] = useState<KioskDraft | null>(null)
@@ -149,11 +144,9 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
   }
   const here = useMemo(() => (tab === 'kiosks' && draft?.p && draft.floor ? { floor: draft.floor, p: draft.p } : null), [tab, draft?.p, draft?.floor])
 
-  return (
-    <>
-      <aside className="panel">
+  const tabs = (
         <div className="segmented segmented--wide" role="group">
-          {(['rooms', 'kiosks'] as const).map((name) => (
+          {(['rooms', 'plan', 'kiosks'] as const).map((name) => (
             <button
               key={name}
               type="button"
@@ -164,15 +157,37 @@ function Workspace({ overrides, onSaved, error, onError, clearError }: AdminProp
                 choose(null, false)
               }}
             >
-              {t[name]}
+              {name === 'plan' ? t.planTab : t[name]}
+              {name === 'plan' && drafts.dirty.length > 0 && <span className="dot" />}
             </button>
           ))}
         </div>
+  )
+  if (tab === 'plan')
+    return (
+      <PlanEditor
+        tabs={tabs}
+        drafts={drafts}
+        error={error}
+        onError={onError}
+        clearError={clearError}
+        start={state.selected}
+        onRename={(space) => {
+          setTab('rooms')
+          choose(space, true)
+        }}
+      />
+    )
+
+  return (
+    <>
+      <aside className="panel">
+        {tabs}
         <ErrorMessage code={error} />
         {tab === 'kiosks' ? (
           <KioskEditor draft={draft} onDraft={(next) => { clearError(); setDraft(next) }} onSaved={onSaved} onError={onError} />
         ) : editing ? (
-          <SpaceEditor key={editing.id} original={editing} change={overrides.spaces[editing.id]} onSaved={(next) => { clearError(); onSaved(next) }} onError={onError} onClose={() => choose(null, false)} />
+          <SpaceEditor key={editing.id} original={editing} change={overrides.spaces[editing.id]} onSaved={(next) => { clearError(); onSaved(next) }} onError={onError} onClose={() => choose(null, false)} onShape={() => { clearError(); setTab('plan') }} />
         ) : (
           <>
             <div className="search__field">

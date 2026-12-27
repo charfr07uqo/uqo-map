@@ -38,6 +38,24 @@ export function insideRings(p: Point, rings: Ring[]): boolean {
   return inside
 }
 
+/**
+ * Indique si deux segments se touchent ou se croisent.
+ *
+ * @param a Début du premier segment.
+ * @param b Fin du premier segment.
+ * @param c Début du second segment.
+ * @param d Fin du second segment.
+ * @returns true si les segments ont un point commun ; false s'ils sont parallèles.
+ * @example crossesSegment([0, 0], [2, 2], [0, 2], [2, 0]) // true
+ */
+export function crossesSegment(a: Point, b: Point, c: Point, d: Point): boolean {
+  const det = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
+  if (Math.abs(det) < 1e-9) return false
+  const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / det
+  const u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / det
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1
+}
+
 const CELL = 3
 
 /** Grille d'obstacles d'un étage, pour savoir vite si un trajet droit est libre. */
@@ -84,17 +102,8 @@ export class ObstacleGrid {
   }
 
   private crosses(a: Point, b: Point): boolean {
-    const dx = b[0] - a[0]
-    const dy = b[1] - a[1]
     return this.visit(a[0], a[1], b[0], b[1], (key) =>
-      (this.cells.get(key) ?? []).some((id) => {
-        const [x0, y0, x1, y1] = [this.segments[id], this.segments[id + 1], this.segments[id + 2], this.segments[id + 3]]
-        const det = dx * (y1 - y0) - dy * (x1 - x0)
-        if (Math.abs(det) < 1e-9) return false
-        const t = ((x0 - a[0]) * (y1 - y0) - (y0 - a[1]) * (x1 - x0)) / det
-        const u = ((x0 - a[0]) * dy - (y0 - a[1]) * dx) / det
-        return t >= 0 && t <= 1 && u >= 0 && u <= 1
-      }),
+      (this.cells.get(key) ?? []).some((id) => crossesSegment(a, b, [this.segments[id], this.segments[id + 1]], [this.segments[id + 2], this.segments[id + 3]])),
     )
   }
 

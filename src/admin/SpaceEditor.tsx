@@ -1,21 +1,24 @@
 /** Formulaire de modification d'un local : numéro, noms, mots-clés, visibilité. */
 import { useState, type FormEvent } from 'react'
 import type { Overrides, Space, SpaceOverride } from '../../shared/types.ts'
+import { Icon } from '../components/Icon.tsx'
 import { SectorBadge } from '../components/PlaceRow.tsx'
 import { useApp } from '../state/AppContext.tsx'
 import { floorName } from '../utils/format.ts'
 import { api } from './api.ts'
 
 interface SpaceEditorProps {
-  /** Local tel que tiré des plans, avant modification. */
+  /** Local tel que tiré des plans ou dessiné dans l'éditeur, avant modification de sa fiche. */
   original: Space
   change: SpaceOverride | undefined
   onSaved: (overrides: Overrides) => void
   onError: (error: unknown) => void
   onClose: () => void
+  /** Ouvre l'éditeur de plan sur ce local. */
+  onShape: () => void
 }
 
-export function SpaceEditor({ original, change, onSaved, onError, onClose }: SpaceEditorProps) {
+export function SpaceEditor({ original, change, onSaved, onError, onClose, onShape }: SpaceEditorProps) {
   const { state, campus, t } = useApp()
   const [code, setCode] = useState(change?.code ?? original.code ?? '')
   const [fr, setFr] = useState(change?.label?.fr ?? original.label?.fr ?? '')
@@ -104,6 +107,9 @@ export function SpaceEditor({ original, change, onSaved, onError, onClose }: Spa
       <p role="status" className="form__status">
         {status === 'saved' && t.saved}
       </p>
+      <button type="button" className="link-button" onClick={onShape}>
+        <Icon name="cursor" size={18} /> {t.plan.editShape}
+      </button>
       {change && (
         <button type="button" className="link-button" disabled={status === 'saving'} onClick={() => void restore()}>
           {t.reset}

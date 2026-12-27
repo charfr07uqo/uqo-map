@@ -34,6 +34,9 @@ export const COLORS = {
   water: '#4FB6DE',
   door: '#9FB1BB',
   exit: '#E05A3A',
+  /** Portes et corridors à accès restreint. */
+  locked: '#B07A00',
+  restricted: '#F1E7CF',
   dimmed: '#EDF1F3',
   route: '#E8462B',
   routeCasing: '#FFFFFF',
@@ -43,7 +46,7 @@ export const COLORS = {
 /** Couleur de plancher d'un espace, atténuée si un autre secteur est mis en valeur. */
 export function floorColor(space: Space, highlighted: SectorId | null): string {
   if (highlighted && space.sector !== highlighted) return space.kind === 'corridor' ? COLORS.corridor : COLORS.dimmed
-  if (space.kind === 'corridor') return COLORS.corridor
+  if (space.kind === 'corridor') return space.restricted ? COLORS.restricted : COLORS.corridor
   if (space.kind === 'stair' || space.kind === 'elevator') return COLORS.stair
   if (space.hidden || !space.sector) return COLORS.neutral
   return SECTORS[space.sector].fill

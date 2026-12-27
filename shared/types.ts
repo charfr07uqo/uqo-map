@@ -28,6 +28,8 @@ export interface Floor {
   treads: [number, number, number, number][]
   steps: Ring[]
   doors: Door[]
+  /** Portes à accès restreint, désignées par `doorKey`. */
+  restrictedDoors?: string[]
 }
 
 export interface Space {
@@ -48,6 +50,8 @@ export interface Space {
   water?: Ring
   /** Vrai si l'administration a masqué ce local dans la recherche et sur la carte. */
   hidden?: boolean
+  /** Vrai si l'espace n'est pas ouvert au grand public. */
+  restricted?: boolean
 }
 
 export interface Entrance {
@@ -71,7 +75,7 @@ export interface Connector {
   id: string
   kind: 'elevator' | 'stairs'
   sector: string
-  stops: { floor: FloorId; node: number }[]
+  stops: { floor: FloorId; node: number; restricted?: boolean }[]
 }
 
 export interface Building {
@@ -87,6 +91,8 @@ export interface Building {
     nodes: [number, number, number][]
     /** [nœud, nœud, type] ; 0 couloir, 1 intérieur d'un local, 2 marches, 3 extérieur */
     edges: [number, number, number][]
+    /** Rang des arêtes qui passent par une porte ou un espace à accès restreint. */
+    restricted?: number[]
   }
 }
 
@@ -118,6 +124,9 @@ export interface FloorLayout {
   addedDoors: Door[]
   /** Portes du plan retirées, désignées par `doorKey`. */
   removedDoors: string[]
+  /** Espaces et portes réservés au personnel ou aux personnes autorisées. */
+  restrictedSpaces: string[]
+  restrictedDoors: string[]
 }
 
 /** Borne tactile installée à un endroit fixe. */
@@ -139,7 +148,7 @@ export interface Overrides {
 }
 
 export const EMPTY_OVERRIDES: Overrides = { revision: 0, spaces: {}, kiosks: [], layouts: {} }
-export const EMPTY_LAYOUT: FloorLayout = { version: 0, spaces: {}, removed: [], addedDoors: [], removedDoors: [] }
+export const EMPTY_LAYOUT: FloorLayout = { version: 0, spaces: {}, removed: [], addedDoors: [], removedDoors: [], restrictedSpaces: [], restrictedDoors: [] }
 
 /** Désigne une porte du plan par sa position. */
 export const doorKey = (door: Door): string => door.slice(0, 4).join(',')

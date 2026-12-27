@@ -88,6 +88,7 @@ export function RouteSummary({ route }: { route: RouteInfo }) {
         </p>
       )}
       {found.goesOutside && <p>{t.outside}</p>}
+      {found.usesRestricted && <p className="notice-restricted">{t.restrictedRoute}</p>}
     </div>
   )
 }

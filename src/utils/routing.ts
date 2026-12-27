@@ -34,6 +34,8 @@ export interface Route {
   usesStairs: boolean
   usesSteps: boolean
   goesOutside: boolean
+  /** Vrai si aucun trajet ouvert à tous n'existe : celui-ci passe par une zone à accès restreint. */
+  usesRestricted: boolean
 }
 
 interface Edge {
@@ -41,6 +43,7 @@ interface Edge {
   cost: number
   kind: number
   connector?: string
+  restricted: boolean
 }
 
 const WALK_SPEED = 1.2
@@ -56,32 +59,38 @@ const ELEVATOR_COST = 6
 /** Traverser un local (classe, bureau) n'est acceptable qu'en dernier recours. */
 const ROOM_FACTOR = 4
 const OUTSIDE_FACTOR = 2
+/** Quand une zone restreinte est inévitable, en traverser le moins possible. */
+const RESTRICTED_FACTOR = 20
 
 /** Calculateur d'itinéraires ; se construit une fois par bâtiment. */
 export class Router {
   private readonly building: Building
   private readonly adjacency: Edge[][]
+  private readonly hasRestricted: boolean
   private readonly grids = new Map<string, ObstacleGrid>()
 
   constructor(building: Building) {
     this.building = building
     const { nodes, edges } = building.nav
     this.adjacency = nodes.map(() => [])
+    this.hasRestricted = Boolean(building.nav.restricted?.length || building.connectors.some((item) => item.stops.some((stop) => stop.restricted)))
     const link = (a: number, b: number, edge: Omit<Edge, 'to'>) => {
       this.adjacency[a].push({ to: b, ...edge })
       this.adjacency[b].push({ to: a, ...edge })
     }
-    for (const [a, b, kind] of edges) {
+    const closed = new Set(building.nav.restricted)
+    edges.forEach(([a, b, kind], index) => {
       const length = distance(this.point(a), this.point(b))
       const factor = kind === EDGE_ROOM ? ROOM_FACTOR : kind === EDGE_OUTSIDE ? OUTSIDE_FACTOR : 1
-      link(a, b, { kind, cost: length * factor })
-    }
+      link(a, b, { kind, cost: length * factor, restricted: closed.has(index) })
+    })
     for (const connector of building.connectors) {
       connector.stops.forEach((a, i) =>
         connector.stops.slice(i + 1).forEach((b, j) => {
           const levels = j + 1
-          if (connector.kind === 'elevator') link(a.node, b.node, { kind: EDGE_LIFT, cost: ELEVATOR_WAIT + ELEVATOR_COST * levels, connector: connector.id })
-          else if (levels === 1) link(a.node, b.node, { kind: EDGE_LIFT, cost: STAIRS_COST, connector: connector.id })
+          const restricted = Boolean(a.restricted || b.restricted)
+          if (connector.kind === 'elevator') link(a.node, b.node, { kind: EDGE_LIFT, cost: ELEVATOR_WAIT + ELEVATOR_COST * levels, connector: connector.id, restricted })
+          else if (levels === 1) link(a.node, b.node, { kind: EDGE_LIFT, cost: STAIRS_COST, connector: connector.id, restricted })
         }),
       )
     }
@@ -104,7 +113,8 @@ export class Router {
   }
 
   /**
-   * Trouve le meilleur trajet vers la plus proche des destinations.
+   * Trouve le meilleur trajet vers la plus proche des destinations. Les zones à
+   * accès restreint ne servent que si aucun trajet ouvert à tous n'existe.
    *
    * @param from Nœud de départ.
    * @param targets Nœuds d'arrivée possibles.
@@ -112,6 +122,10 @@ export class Router {
    * @returns Itinéraire, ou null si aucune destination n'est atteignable.
    */
   find(from: number, targets: number[], stepFree = false): Route | null {
+    return this.search(from, targets, stepFree, false) ?? (this.hasRestricted ? this.search(from, targets, stepFree, true) : null)
+  }
+
+  private search(from: number, targets: number[], stepFree: boolean, everywhere: boolean): Route | null {
     const goals = new Set(targets)
     const cost = new Float64Array(this.adjacency.length).fill(Infinity)
     const previous: ({ node: number; edge: Edge } | undefined)[] = []
@@ -129,7 +143,8 @@ export class Router {
       }
       for (const edge of this.adjacency[node]) {
         if (stepFree && (edge.kind === EDGE_STEPS || (edge.connector && stairs.has(edge.connector)))) continue
-        const next = value + edge.cost
+        if (edge.restricted && !everywhere) continue
+        const next = value + edge.cost * (edge.restricted ? RESTRICTED_FACTOR : 1)
         if (next < cost[edge.to]) {
           cost[edge.to] = next
           previous[edge.to] = { node, edge }
@@ -192,6 +207,7 @@ export class Router {
       usesStairs: parts.some((part) => part.type === 'stairs'),
       usesSteps: hops.some((hop) => hop.edge.kind === EDGE_STEPS),
       goesOutside: hops.some((hop) => hop.edge.kind === EDGE_OUTSIDE),
+      usesRestricted: hops.some((hop) => hop.edge.restricted),
     }
   }
 }

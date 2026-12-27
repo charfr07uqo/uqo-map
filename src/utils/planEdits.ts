@@ -58,6 +58,7 @@ const shapeOf = (space: Space, plan: Plan): SpaceShape => {
 
 /** Enregistre une forme ; un local revenu à l'identique ne compte plus comme modifié. */
 function put(plan: Plan, id: string, shape: SpaceShape): Plan {
+  if (!shape.rings.every(isSimpleRing)) throw new EditError('shape_invalid')
   const spaces = { ...plan.layout.spaces, [id]: shape }
   const original = plan.building.spaces.find((space) => space.id === id)
   if (original && original.kind === shape.kind && original.sector === shape.sector && JSON.stringify(original.rings) === JSON.stringify(shape.rings)) delete spaces[id]
@@ -67,7 +68,7 @@ function put(plan: Plan, id: string, shape: SpaceShape): Plan {
 function drop(plan: Plan, id: string): Plan {
   const { [id]: _, ...spaces } = plan.layout.spaces
   const original = plan.building.spaces.some((space) => space.id === id)
-  return { ...plan, layout: { ...plan.layout, spaces, removed: original ? [...plan.layout.removed, id] : plan.layout.removed } }
+  return { ...plan, layout: { ...plan.layout, spaces, removed: original ? [...plan.layout.removed, id] : plan.layout.removed, restrictedSpaces: plan.layout.restrictedSpaces.filter((item) => item !== id) } }
 }
 
 function newId({ floor, layout }: Plan): string {
@@ -313,6 +314,7 @@ export function moveWall(plan: Plan, id: string, ring: number, edge: number, by:
     const u: Point = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
     const others = planSpaces(next)
     const gained = new Map<string, Area[]>()
+    const own = toArea(findSpace(others, id).rings)
     for (const { space: other, gap, from, to } of facing) {
       if (isFixed(other)) continue
       const on = (t: number): Point => [a[0] + u[0] * t + normal[0] * gap, a[1] + u[1] * t + normal[1] * gap]
@@ -324,7 +326,8 @@ export function moveWall(plan: Plan, id: string, ring: number, edge: number, by:
     for (const [other, areas] of gained) {
       const neighbour = findSpace(others, other)
       const rest = unite(...others.filter((item) => item.id !== other && item.id !== id && closeTo(item.rings[0], neighbour.rings[0], 2)).map((item) => grow(toArea(item.rings), 0.03)))
-      const [best] = toPolygons(unite(toArea(neighbour.rings), subtract(unite(...areas), rest)))
+      const limit = unite(rest, grow(own, Math.max(0, gaps.get(other)! - 0.002)))
+      const [best] = toPolygons(unite(toArea(neighbour.rings), subtract(unite(...areas), limit)))
       next = put(next, other, { ...shapeOf(neighbour, next), rings: best.map(tidyRing) })
     }
   }
@@ -337,8 +340,10 @@ export function moveWall(plan: Plan, id: string, ring: number, edge: number, by:
     const across = (p[0] - a[0]) * normal[0] + (p[1] - a[1]) * normal[1]
     const parallel = Math.abs((door[2] - door[0]) * normal[0] + (door[3] - door[1]) * normal[1]) < 0.3 * distance([door[0], door[1]], [door[2], door[3]])
     if (!parallel || along < 0 || along > length || across < -0.25 || across > deepest + 0.25) continue
+    const locked = next.layout.restrictedDoors.includes(doorKey(door))
     next = removeDoor(next, door)
     next = { ...next, layout: { ...next.layout, addedDoors: [...next.layout.addedDoors, [door[0] + shift[0], door[1] + shift[1], door[2] + shift[0], door[3] + shift[1], door[4]].map((v) => Math.round(v * 1000) / 1000) as Door] } }
+    if (locked) next = restrictDoor(next, next.layout.addedDoors.at(-1)!, true)
   }
   return pruneDoors(plan, next)
 }
@@ -406,6 +411,7 @@ export function splitRoom(plan: Plan, id: string, from: Point, to: Point): { pla
     const extra = newId(next)
     ids.push(extra)
     next = put(next, extra, { rings, kind: space.kind, sector: space.sector })
+    if (plan.layout.restrictedSpaces.includes(id)) next = restrictSpace(next, extra, true)
   }
   return { plan: next, ids }
 }
@@ -549,6 +555,47 @@ export function addDoor(plan: Plan, at: Point, width: number): { plan: Plan; doo
 export function removeDoor(plan: Plan, door: Door): Plan {
   const key = doorKey(door)
   const { addedDoors, removedDoors } = plan.layout
-  if (addedDoors.some((item) => doorKey(item) === key)) return { ...plan, layout: { ...plan.layout, addedDoors: addedDoors.filter((item) => doorKey(item) !== key) } }
-  return { ...plan, layout: { ...plan.layout, removedDoors: [...removedDoors, key] } }
+  const layout = { ...plan.layout, restrictedDoors: plan.layout.restrictedDoors.filter((item) => item !== key) }
+  if (addedDoors.some((item) => doorKey(item) === key)) return { ...plan, layout: { ...layout, addedDoors: addedDoors.filter((item) => doorKey(item) !== key) } }
+  return { ...plan, layout: { ...layout, removedDoors: [...removedDoors, key] } }
+}
+
+const toggle = (list: string[], key: string, on: boolean): string[] => [...list.filter((item) => item !== key), ...(on ? [key] : [])]
+
+/**
+ * Réserve un espace aux personnes autorisées, ou le rouvre à tous.
+ *
+ * @param plan Plan en cours.
+ * @param id Espace.
+ * @param restricted Vrai pour en restreindre l'accès.
+ * @returns Plan modifié.
+ */
+export function restrictSpace(plan: Plan, id: string, restricted: boolean): Plan {
+  return { ...plan, layout: { ...plan.layout, restrictedSpaces: toggle(plan.layout.restrictedSpaces, id, restricted) } }
+}
+
+/** Battants d'une même porte double : alignés et presque bout à bout. */
+function leavesOf(plan: Plan, door: Door): Door[] {
+  const ends = (item: Door): Point[] => [[item[0], item[1]], [item[2], item[3]]]
+  const [a, b] = ends(door)
+  return planDoors(plan).filter((other) => {
+    if (doorKey(other) === doorKey(door)) return true
+    const [c, d] = ends(other)
+    const parallel = Math.abs((b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])) < 0.2 * distance(a, b) * distance(c, d)
+    return parallel && [a, b].some((p) => [c, d].some((q) => distance(p, q) < 0.35))
+  })
+}
+
+/**
+ * Réserve une porte aux personnes autorisées, ou la rouvre à tous. Les deux
+ * battants d'une porte double changent ensemble.
+ *
+ * @param plan Plan en cours.
+ * @param door Porte.
+ * @param restricted Vrai pour en restreindre l'accès.
+ * @returns Plan modifié.
+ */
+export function restrictDoor(plan: Plan, door: Door, restricted: boolean): Plan {
+  const restrictedDoors = leavesOf(plan, door).reduce((list, leaf) => toggle(list, doorKey(leaf), restricted), plan.layout.restrictedDoors)
+  return { ...plan, layout: { ...plan.layout, restrictedDoors } }
 }

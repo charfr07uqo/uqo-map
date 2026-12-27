@@ -7,7 +7,7 @@ import {
   BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments,
   Mesh, MeshLambertMaterial, ShapeUtils, Vector2, type Material,
 } from 'three'
-import type { Floor, Ring, SectorId, Space } from '../../shared/types.ts'
+import { doorKey, type Door, type Floor, type Ring, type SectorId, type Space } from '../../shared/types.ts'
 import { COLORS, floorColor } from './palette.ts'
 
 /** Murs coupés à mi-hauteur, comme une maquette, pour voir l'intérieur des locaux. */
@@ -138,10 +138,13 @@ export class FloorModel {
     wallSides.castShadow = true
     this.walls.add(wallCaps, wallSides)
 
+    const locked = new Set(floor.restrictedDoors)
+    const doorLines = (keep: (door: Door) => boolean, y: number, color: string) => lines(floor.doors.filter(keep).flatMap(([a, b, c, d]) => [a, y, b, c, y, d]), color)
     const details = [
       lines(floor.treads.flatMap(([a, b, c, d]) => [a, 0.08, b, c, 0.08, d]), COLORS.tread),
-      lines(floor.doors.filter((d) => !d[4]).flatMap(([a, b, c, d]) => [a, 0.08, b, c, 0.08, d]), COLORS.door),
-      lines(floor.doors.filter((d) => d[4]).flatMap(([a, b, c, d]) => [a, 0.1, b, c, 0.1, d]), COLORS.exit),
+      doorLines((door) => !door[4] && !locked.has(doorKey(door)), 0.08, COLORS.door),
+      doorLines((door) => Boolean(door[4]) && !locked.has(doorKey(door)), 0.1, COLORS.exit),
+      doorLines((door) => locked.has(doorKey(door)), 0.1, COLORS.locked),
     ]
     details.forEach((item) => this.materials.push(item.material as Material))
     this.group.add(side, top, planMesh, ...details, this.walls)

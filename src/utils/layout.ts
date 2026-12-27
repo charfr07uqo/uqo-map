@@ -5,7 +5,7 @@
  */
 import { doorKey, type Building, type Door, type Floor, type FloorId, type FloorLayout, type Overrides, type Ring, type Space } from '../../shared/types.ts'
 import { insideRings, type Point } from './geometry.ts'
-import { repairNavigation } from './layoutNav.ts'
+import { markRestricted, repairNavigation } from './layoutNav.ts'
 import { areaOf, band, common, grow, labelPoint, ringsArea, subtract, toArea, toPolygons, unite, type Area } from './shapes.ts'
 
 /** Épaisseur d'une cloison créée dans l'éditeur, puis d'un mur extérieur. */
@@ -31,7 +31,19 @@ const middle = (door: Door): Point => [(door[0] + door[2]) / 2, (door[1] + door[
  * @example isEmptyLayout(EMPTY_LAYOUT) // true
  */
 export function isEmptyLayout(layout: FloorLayout | undefined): boolean {
-  return !layout || !(Object.keys(layout.spaces).length || layout.removed.length || layout.addedDoors.length || layout.removedDoors.length)
+  return !layout || !(changesShape(layout) || layout.restrictedSpaces.length || layout.restrictedDoors.length)
+}
+
+/** Vrai si les murs ou les portes changent, et pas seulement les accès. */
+const changesShape = (layout: FloorLayout): boolean => Boolean(Object.keys(layout.spaces).length || layout.removed.length || layout.addedDoors.length || layout.removedDoors.length)
+
+const measured = new WeakMap<Ring[], Pick<Space, 'rings' | 'center' | 'radius' | 'area'>>()
+
+/** Étiquette et superficie d'une forme, calculées une seule fois. */
+function measure(rings: Ring[]) {
+  let result = measured.get(rings)
+  if (!result) measured.set(rings, (result = { rings, ...labelPoint(rings), area: Math.round(ringsArea(rings) * 10) / 10 }))
+  return result
 }
 
 /**
@@ -45,7 +57,6 @@ export function isEmptyLayout(layout: FloorLayout | undefined): boolean {
 export function layoutSpaces(building: Building, floor: FloorId, layout: FloorLayout): Space[] {
   const removed = new Set(layout.removed)
   const known = new Set<string>()
-  const measure = (rings: Ring[]) => ({ rings, ...labelPoint(rings), area: Math.round(ringsArea(rings) * 10) / 10 })
   const out: Space[] = []
   for (const space of building.spaces) {
     if (space.floor !== floor) continue
@@ -104,10 +115,11 @@ export function layoutFloor(building: Building, id: FloorId, layout: FloorLayout
   const touched = new Set([...Object.keys(layout.spaces), ...layout.removed])
   const before = building.spaces.filter((space) => touched.has(space.id)).map((space) => toArea(space.rings))
   const after = spaces.filter((space) => touched.has(space.id)).map((space) => toArea(space.rings))
-  const openings = layout.addedDoors.map((door) => {
-    const [left, right] = doorSides(door, spaces).map((side) => side.depth + 0.03)
+  const opening = (door: Door): Area => {
+    const [left, right] = doorSides(door, spaces).map((side) => (side.space ? Math.max(DOOR_DEPTH, side.depth + 0.03) : DOOR_DEPTH))
     return band([door[0], door[1]], [door[2], door[3]], left, right)
-  })
+  }
+  const openings = layout.addedDoors.map(opening)
   const closedDoors = base.doors.filter((door) => gone.has(doorKey(door))).map(originalDoors)
   const zone = unite(...before, ...after.map((area) => grow(area, PARTITION)), ...closedDoors)
 
@@ -118,14 +130,21 @@ export function layoutFloor(building: Building, id: FloorId, layout: FloorLayout
   const grown = beyond.length ? unite(zone, ...beyond.map((area) => grow(area, OUTER_WALL))) : zone
 
   const floors = unite(...spaces.map((space) => toArea(space.rings)))
-  const free = unite(floors, ...kept.map(originalDoors), ...openings)
+  const reach = toPolygons(grow(grown, 1))
+  const around = (door: Door): boolean => reach.some((rings) => insideRings(middle(door), rings))
+  const free = unite(floors, ...kept.map((door) => (around(door) ? opening(door) : originalDoors(door))), ...openings)
   const old = unite(...base.walls.map(toArea))
   const solid = subtract(unite(old, common(grown, outline)), free)
   // loin des changements, les murs d'origine restent tels quels ; près d'eux, les éclats trop minces sont effacés
   const nearby = grow(unite(grown, ...openings), 0.3)
   const clean = grow(grow(common(solid, grow(nearby, 0.2)), -0.02), 0.02)
   const walls = toPolygons(unite(subtract(old, nearby), common(clean, nearby)), 0.02)
-  return { floor: { ...base, outline: toPolygons(outline), walls, doors }, spaces, zone: grown }
+  const closed = new Set(layout.restrictedSpaces)
+  return {
+    floor: { ...base, outline: toPolygons(outline), walls, doors, restrictedDoors: layout.restrictedDoors },
+    spaces: closed.size ? spaces.map((space) => (closed.has(space.id) ? { ...space, restricted: true } : space)) : spaces,
+    zone: grown,
+  }
 }
 
 let cache: { base: Building; key: string; result: Building } | null = null
@@ -145,13 +164,14 @@ export function applyLayouts(building: Building, layouts: Overrides['layouts'] |
   if (cache?.base === building && cache.key === key) return cache.result
   const result = active.reduce((current, { id }) => {
     const layout = layouts![id]!
+    if (!changesShape(layout)) return markRestricted(current, id, layout)
     const plan = layoutFloor(building, id, layout)
     const next: Building = {
       ...current,
       floors: current.floors.map((floor) => (floor.id === id ? plan.floor : floor)),
       spaces: [...current.spaces.filter((space) => space.floor !== id), ...plan.spaces],
     }
-    return repairNavigation(building, next, id, layout, plan.zone)
+    return markRestricted(repairNavigation(building, next, id, layout, plan.zone), id, layout)
   }, building)
   cache = { base: building, key, result }
   return result

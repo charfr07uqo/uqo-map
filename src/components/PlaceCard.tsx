@@ -39,6 +39,7 @@ export function PlaceCard({ place }: { place: Place }) {
           {[place.sector && (place.sector === 'R' ? t.rotunda : `${t.sector} ${place.sector}`), floorName(campus, place.floor, state.lang), name && name !== title ? '' : kind].filter(Boolean).join(', ')}
         </span>
       </p>
+      {campus.spaces.get(place.id)?.restricted && <p className="notice-restricted card__restricted">{t.restrictedPlace}</p>}
       <div className="card__actions">
         <button type="button" className="button button--primary" onClick={() => dispatch({ type: 'route', to: place.id })}>
           <Icon name="route" /> {t.directionsTo}
